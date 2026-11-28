@@ -165,7 +165,7 @@
     }
     function pre(list) { return list.map(function (s) { return 'html[data-ytl-perf] ' + s; }); }
     var H = RULES.hide;
-    for (var k in H) if (H.hasOwnProperty(k)) rule(H[k], 'display:none!important');
+    for (var k in H) if (Object.prototype.hasOwnProperty.call(H, k)) rule(H[k], 'display:none!important');
     rule(RULES.adCover, 'opacity:0!important');
     rule(RULES.adCoverPlayer, 'background:#000!important');
     // placeholder height from the screen width (265): 16:9 picture + title block, the real height is remembered (auto)
@@ -204,7 +204,8 @@
     out.push('html[data-ytl-compact] ytm-rich-item-renderer ytm-media-item .media-channel{display:none!important}');
     out.push('html[data-ytl-compact][data-ytl-perf] ytm-rich-item-renderer{contain-intrinsic-size:auto 120px;contain-intrinsic-size:auto max(96px,calc(23.625vw + 16px))}');
     // uniform cards (106/107/111)
-    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{border-radius:12px;overflow:hidden}');
+    // a faint inner line keeps a dark thumbnail apart from the black page
+    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}');
     out.push('html[data-ytl-cards] .media-item-headline,html[data-ytl-cards] ytm-media-item h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500}');
     out.push('html[data-ytl-cards] ' + RULES.sel.watchedBar.split(',').join(',html[data-ytl-cards] ') + '{min-height:4px}');
     out.push('html[data-ytl-cards] ytm-thumbnail-overlay-time-status-renderer,html[data-ytl-cards] .badge-shape-wiz--thumbnail-default{font-weight:600}');
@@ -221,17 +222,16 @@
     rule(RULES.perf.noAnim.map(function (x) { return 'html[data-ytl-lowpower] ' + x; }), 'animation:none!important;transition:none!important');
     // system "remove animations" (367): page transitions and our own fades off
     rule(RULES.perf.noAnim.map(function (x) { return 'html[data-ytl-lowmotion] ' + x; }), 'animation:none!important;transition:none!important');
-    out.push('html[data-ytl-lowmotion] #ytl-sb,html[data-ytl-lowmotion] #ytl-chips a{transition:none!important;animation:none!important}');
     // very large text (378): card titles get a third line instead of being cut after two
     out.push('html[data-ytl-bigfont] .media-item-headline,html[data-ytl-bigfont] ytm-media-item h3{-webkit-line-clamp:3!important}');
     // update ready (137)
     out.push('html[data-ytl-update] #ytl-gear{position:relative}html[data-ytl-update] #ytl-gear::after{content:"";position:absolute;top:11px;right:11px;width:10px;height:10px;border-radius:50%;background:var(--ytl-dot);box-shadow:0 0 0 2px var(--yt-spec-base-background,#0f0f0f)}');
     // search quick filters (125)
     out.push('#ytl-chips{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}#ytl-chips::-webkit-scrollbar{display:none}' +
-      '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap}' +
+      '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
+      'min-height:44px;box-sizing:border-box;display:flex;align-items:center}#ytl-chips{overscroll-behavior-x:contain}' +
       '#ytl-chips a[aria-current]{background:var(--ytl-accent);color:#fff}');
-    out.push('#ytl-tools{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 0 0 2px;color:inherit;fill:none}');
-    out.push('#ytl-gear{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 2px;color:inherit;fill:none}');
+    out.push('#ytl-gear,#ytl-tools{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 2px;color:inherit;fill:none}#ytl-tools{margin:0 0 0 2px}');
     out.push('#ytl-gear svg,#ytl-tools svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}');
     // snack / undo bar (v1.26): same look as the native one; enters with @starting-style (older WebViews just show it)
     out.push('#ytl-sb{position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:2147483646;display:flex;align-items:center;gap:12px;' +
@@ -239,13 +239,12 @@
       'border:1px solid rgba(255,255,255,.08);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.55);white-space:normal;max-width:560px;margin:0 auto;' +
       'transform:translateY(0);opacity:1;transition:transform .22s cubic-bezier(.23,1,.32,1),opacity .22s cubic-bezier(.23,1,.32,1)}' +
       '@starting-style{#ytl-sb{transform:translateY(8px);opacity:0}}' +
-      '#ytl-sb button{margin-left:auto;flex:0 0 auto;background:none;border:0;color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:4px 8px;margin-top:0;margin-bottom:0}');
+      '#ytl-sb button{margin-left:auto;flex:0 0 auto;background:none;border:0;color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:4px 8px;margin-top:0;margin-bottom:0;min-height:44px;box-sizing:border-box}');
     // batch 6 (v1.8.0)
     // search: auto-generated mixes (333)
     out.push('html[data-ytl-nomix][data-ytl-page="search"] [data-ytl-searchmix]{display:none!important}');
     // long press feedback (368): a light wash on the card while the finger is held
     out.push('[data-ytl-press]{background-color:rgba(128,128,128,.16)!important;border-radius:12px;transition:background-color .12s}');
-    out.push('html[data-ytl-lowmotion] [data-ytl-press]{transition:none}');
     // tools button only with a video (363)
     out.push('#ytl-tools[data-ytl-off]{display:none!important}');
     // empty feed note (326)
@@ -253,19 +252,18 @@
       'color:inherit;display:flex;gap:12px;align-items:center}html[dark] #ytl-empty,html[data-ytl-dark] #ytl-empty{background:var(--ytl-surface-1)}' +
       '#ytl-empty svg{flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.67}' +
       '#ytl-empty button{margin-left:auto;background:none;border:0;' +
-      'color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:8px;white-space:nowrap}' +
+      'color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:8px;white-space:nowrap;min-height:44px;box-sizing:border-box}' +
       'html:not([dark]):not([data-ytl-dark]) #ytl-empty button{color:var(--ytl-accent)}');
     // tap polish (Material 3 / HIG): 44px chip hit area, no grey WebView flash, pressed state on our own buttons
-    out.push('#ytl-chips a{min-height:44px;box-sizing:border-box;display:flex;align-items:center}#ytl-chips{overscroll-behavior-x:contain}' +
-      '#ytl-chips a,#ytl-gear,#ytl-tools,#ytl-sb button,#ytl-empty button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;' +
+    // one list of our own controls for the press state, "remove animations" (367) and battery saver (147)
+    var own = ['#ytl-chips a', '#ytl-gear', '#ytl-tools', '#ytl-sb button', '#ytl-empty button'];
+    var ownAll = own.concat(['#ytl-sb', '[data-ytl-press]']);
+    function under(attr, list, suffix) { return list.map(function (x) { return 'html[' + attr + '] ' + x + (suffix || ''); }).join(','); }
+    out.push(own.join(',') + '{-webkit-tap-highlight-color:transparent;touch-action:manipulation;' +
       '-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:opacity .16s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}' +
-      '#ytl-chips a:active,#ytl-gear:active,#ytl-tools:active,#ytl-sb button:active,#ytl-empty button:active{opacity:.72;transform:scale(.96);transition-duration:.1s}' +
-      'html[data-ytl-lowmotion] #ytl-chips a,html[data-ytl-lowmotion] #ytl-gear,html[data-ytl-lowmotion] #ytl-tools,html[data-ytl-lowmotion] #ytl-sb button,html[data-ytl-lowmotion] #ytl-empty button{transition:none}' +
-      '#ytl-empty button,#ytl-sb button{min-height:44px;box-sizing:border-box}' +
-      'html[data-ytl-lowmotion] #ytl-chips a:active,html[data-ytl-lowmotion] #ytl-gear:active,html[data-ytl-lowmotion] #ytl-tools:active,html[data-ytl-lowmotion] #ytl-sb button:active,html[data-ytl-lowmotion] #ytl-empty button:active{transform:none}' +
-      'html[data-ytl-lowpower] #ytl-sb,html[data-ytl-lowpower] #ytl-chips a,html[data-ytl-lowpower] #ytl-gear,html[data-ytl-lowpower] #ytl-tools,html[data-ytl-lowpower] #ytl-sb button,html[data-ytl-lowpower] #ytl-empty button{transition:none!important}');
-    // uniform cards on: a faint inner line keeps a dark thumbnail apart from the black page
-    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}');
+      own.map(function (x) { return x + ':active'; }).join(',') + '{opacity:.72;transform:scale(.96);transition-duration:.1s}' +
+      under('data-ytl-lowmotion', ownAll) + ',' + under('data-ytl-lowpower', ownAll) + '{transition:none!important;animation:none!important}' +
+      under('data-ytl-lowmotion', own, ':active') + '{transform:none}');
     // scroll containment (NewPipe/M3 sheets): comment & engagement sheets don't chain scroll into the feed behind
     out.push('ytm-engagement-panel,.engagement-panel-content,ytm-comments-sheet-view,.bottom-sheet-content{overscroll-behavior-y:contain}');
     return out.join('\n');

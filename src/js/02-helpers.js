@@ -49,6 +49,20 @@
     var p = player();
     return !!(p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')));
   }
+  /** Line icon (Kubai Icons, MIT; stroke 2 on 24): the top-bar buttons and the empty-feed note share it. */
+  function lineIcon(ds, size) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', String(size || 24)); svg.setAttribute('height', String(size || 24));
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < ds.length; i++) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', ds[i]);
+      svg.appendChild(p);
+    }
+    return svg;
+  }
   // navigation indirection so tests can observe reloads
   var nav = {
     replace: function (u) { location.replace(u); },

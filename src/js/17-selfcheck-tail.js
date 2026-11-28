@@ -50,7 +50,9 @@
     filtersPaused: function () { return filtersPaused; }, refresh: refresh,
     // v1.15
     amoledScan: amoledScan, amoledVars: function () { return amoledVars.slice(); }, amoledSels: function () { return amoledSels.slice(); },
-    darkHint: darkHint, normColor: normColor
+    darkHint: darkHint, normColor: normColor,
+    // v1.28
+    lineIcon: lineIcon
   };
 
   // first frame (v1.15): the stylesheet and the page attributes go in at document start, so hidden parts

@@ -83,22 +83,8 @@ public final class PrefsModel {
         }
     }
 
-    public static String defStr(String key) {
-        switch (key) {
-            case Prefs.SPONSOR_CATS: return "sponsor";
-            case Prefs.NEXT_SOURCE: return "rec";
-            case Prefs.QUALITY: return "auto";
-            case Prefs.RATE: return "1";
-            case Prefs.CAPTIONS: return "yt";
-            case Prefs.SUB_SIZE: case Prefs.SUB_BG: return "default";
-            case Prefs.START_PAGE: return "home";
-            default: return "";
-        }
-    }
-
     public static boolean isBool(String k) { return Arrays.asList(BOOL_KEYS).contains(k); }
     public static boolean isInt(String k) { return Arrays.asList(INT_KEYS).contains(k); }
-    public static boolean isStr(String k) { return Arrays.asList(STR_KEYS).contains(k); }
 
     // ---------- storage abstraction ----------
 

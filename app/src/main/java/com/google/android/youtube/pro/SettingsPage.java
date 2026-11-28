@@ -664,7 +664,7 @@ public class SettingsPage {
             // backup / restore, "restore defaults" and its 10 s undo were removed in v1.15
             // the history row and two explanation lines went (464); report + logs share one page (465)
             LinearLayout d = card(box);
-            d.addView(nav(0, "关于与诊断", "版本、WebView、刷新率、流畅度自测、问题报告、日志", this::logsPage));   // two pages became one (472)
+            d.addView(nav(0, "关于与诊断", "版本、WebView、刷新率、问题报告、日志", this::logsPage));   // two pages became one (472)
         });
     }
 
@@ -695,10 +695,10 @@ public class SettingsPage {
             }
             LinearLayout r = card(box, "问题与日志");
             r.addView(row("复制问题报告", "版本、WebView、设备、设置摘要和最近日志，粘贴发给我", v -> copyReport()));
-            r.addView(dyn("复制漏网广告记录", () -> Diag.lines(a, Diag.ADS) + " 条", v -> copyLog(Diag.ADS, "漏网广告记录")));
-            r.addView(dyn("复制诊断日志", () -> Diag.lines(a, Diag.DIAG) + " 行，只保留最近 30 天", v -> copyLog(Diag.DIAG, "诊断日志")));
-            r.addView(dyn("复制崩溃记录", () -> { String k = Diag.lastCrash(a); return k.isEmpty() ? "没有崩溃记录" : "最近 3 次崩溃的完整堆栈"; },
-                    v -> copyLog(Diag.CRASH, "崩溃记录")));
+            // three copy rows (ad misses / diagnostic log / crashes) became one (v1.28): the report above
+            // already carries the newest of each, this one copies all three in full
+            r.addView(dyn("复制完整日志", () -> "诊断日志 " + Diag.lines(a, Diag.DIAG) + " 行（最近 30 天）、漏网广告 "
+                    + Diag.lines(a, Diag.ADS) + " 条、" + (Diag.lastCrash(a).isEmpty() ? "没有崩溃记录" : "最近 3 次崩溃"), v -> copyAllLogs()));
             r.addView(dyn("网络拦截统计", com.google.android.youtube.pro.webview.AdBlocker::summary, null));
             r.addView(row("清空以上记录", "只清本机日志", v -> {
                 Diag.clear(a, Diag.ADS);
@@ -1027,15 +1027,6 @@ public class SettingsPage {
         Prefs.put(a, key, v);
     }
 
-    /** Two-option row stored straight in a boolean key (236: no more pseudo key for the layout). */
-    private View boolChoice(final String title, final String note, final String key, final String offLabel, final String onLabel) {
-        return valueRow(title, note, () -> Prefs.on(a, key) ? onLabel : offLabel,
-                v -> radio(title, new String[]{offLabel, onLabel}, Prefs.on(a, key) ? 1 : 0, which -> {
-                    Prefs.put(a, key, which == 1);
-                    applied();
-                }));
-    }
-
     /** Row that opens a second-level page, with a summary of what is set there. */
     private View sub(String title, Label label, final Runnable open) {
         if (crawl != null) crawl.child(open);
@@ -1197,11 +1188,20 @@ public class SettingsPage {
         }
     }
 
-    private void copyLog(String file, String label) {
-        String body = Diag.read(a, file);
-        if (body.isEmpty()) { toastShort(label + "为空"); return; }
-        copy(a, a.getString(R.string.app_name) + " " + label, Diag.header(version()) + body);
-        toastShort("已复制" + label);
+    /** Diagnostic log, ad misses and crashes in full, one clipboard copy (v1.28). */
+    private void copyAllLogs() {
+        StringBuilder b = new StringBuilder();
+        String[][] parts = {{Diag.DIAG, "诊断日志"}, {Diag.ADS, "漏网广告记录"}, {Diag.CRASH, "崩溃记录"}};
+        for (String[] p : parts) {
+            String body = Diag.read(a, p[0]);
+            if (body.isEmpty()) continue;
+            b.append("—— ").append(p[1]).append(" ——\n").append(body);
+            if (!body.endsWith("\n")) b.append('\n');
+            b.append('\n');
+        }
+        if (b.length() == 0) { toastShort("日志为空"); return; }
+        copy(a, a.getString(R.string.app_name) + " 日志", Diag.header(version()) + b);
+        toastShort("已复制完整日志");
     }
 
     /** Clipboard copy marked sensitive (407): Android 13+ hides the preview of backups and reports. */

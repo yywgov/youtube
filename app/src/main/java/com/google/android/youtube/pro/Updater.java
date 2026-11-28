@@ -54,6 +54,11 @@ public final class Updater {
     private static final java.util.concurrent.ExecutorService IO = Bg.NET;   // shared pool (262)
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean busy = new AtomicBoolean(false);
+    /**
+     * One download at a time (v1.28): a background download that is still running and a second
+     * "立即更新" (from a new check) used to write the same .part file together and fail the checksum.
+     */
+    private static final AtomicBoolean downloading = new AtomicBoolean(false);
 
     private Updater() {}
 
@@ -511,6 +516,20 @@ public final class Updater {
      * when started from elsewhere). Download, resume, checksum and install logic are unchanged.
      */
     private static void download(MainActivity a, Release r, UpdateSheet from) {
+        if (!downloading.compareAndSet(false, true)) {
+            if (from != null && from.live()) from.dialog.dismiss();
+            MainActivity.notifyText(a, "更新正在后台下载，完成后会提示安装");
+            return;
+        }
+        try {
+            startDownload(a, r, from);
+        } catch (RuntimeException e) {
+            downloading.set(false);   // never stuck "downloading" when the sheet could not be built
+            throw e;
+        }
+    }
+
+    private static void startDownload(MainActivity a, Release r, UpdateSheet from) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final AtomicBoolean background = new AtomicBoolean(false);
         final android.content.Context appCtx = a.getApplicationContext();
@@ -611,6 +630,7 @@ public final class Updater {
                 if (e instanceof java.io.FileNotFoundException) error = "下载地址不存在（HTTP 404）";
             }
             final String ferr = error;
+            downloading.set(false);
             MAIN.post(() -> {
                 MainActivity act = ref.get();
                 // the window may belong to an activity that is gone (255): dismiss only an attached dialog

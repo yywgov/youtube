@@ -1,15 +1,12 @@
 package com.google.android.youtube.pro;
 
 import android.app.Dialog;
-import android.graphics.Typeface;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -34,7 +31,12 @@ public final class PlayerTools {
         this.st = st == null ? new JSONObject() : st;
     }
 
+    /** The sheet on screen: a quick second tap on the tools button does not stack a second one. */
+    private static java.lang.ref.WeakReference<Dialog> open = new java.lang.ref.WeakReference<>(null);
+
     public static void show(MainActivity a, JSONObject state) {
+        Dialog d = open.get();
+        if (d != null && d.isShowing() && !Ui.closing(d)) return;
         new PlayerTools(a, state).build();
     }
 
@@ -44,6 +46,9 @@ public final class PlayerTools {
         holder.setOrientation(LinearLayout.VERTICAL);
         holder.addView(content());
         dialog = Ui.sheet(a, holder);
+        // the seek total resets with the sheet, not 1.5 s later on views that are gone
+        dialog.setOnDismissListener(x -> MainActivity.MAIN_HANDLER.removeCallbacks(seekReset));
+        open = new java.lang.ref.WeakReference<>(dialog);
         dialog.show();
     }
 
@@ -277,10 +282,11 @@ public final class PlayerTools {
         final long[] lastSent = {0};
         final Runnable[] sendLater = new Runnable[1];
         final double[] pending = {cur * 0.05};
-        sendLater[0] = () -> { send(pending[0]); lastSent[0] = android.os.SystemClock.uptimeMillis(); };
+        final boolean[] queued = {false};   // Handler.hasCallbacks is API 29+, minSdk is 26
+        sendLater[0] = () -> { queued[0] = false; send(pending[0]); lastSent[0] = android.os.SystemClock.uptimeMillis(); };
         LinearLayout common = new LinearLayout(a);
         common.setOrientation(LinearLayout.HORIZONTAL);
-        for (final double r : new double[]{0.75, 1.0, 1.25, 1.5, 2.0}) {
+        for (final double r : SPEEDS) {
             common.addView(Ui.chip(a, fmtShort(r), v -> bar.setProgress((int) Math.round(r / 0.05) - min)), Ui.chipWeight(a));
         }
         box.addView(common);
@@ -299,7 +305,7 @@ public final class PlayerTools {
                 long now = android.os.SystemClock.uptimeMillis();
                 MainActivity.MAIN_HANDLER.removeCallbacks(sendLater[0]);
                 if (now - lastSent[0] >= 100) sendLater[0].run();
-                else MainActivity.MAIN_HANDLER.postDelayed(sendLater[0], 100 - (now - lastSent[0]));
+                else { queued[0] = true; MainActivity.MAIN_HANDLER.postDelayed(sendLater[0], 100 - (now - lastSent[0])); }
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {
@@ -308,7 +314,11 @@ public final class PlayerTools {
             }
         });
         Dialog d = Ui.sheet(a, box);
-        d.setOnDismissListener(x -> MainActivity.MAIN_HANDLER.removeCallbacks(sendLater[0]));
+        // closed within 100 ms of the last change (a chip, then a swipe down): the last value still goes out
+        d.setOnDismissListener(x -> {
+            MainActivity.MAIN_HANDLER.removeCallbacks(sendLater[0]);
+            if (queued[0]) sendLater[0].run();
+        });
         d.show();
     }
 
@@ -325,14 +335,6 @@ public final class PlayerTools {
 
     private static String fmtRate(double r) {
         return String.format(java.util.Locale.US, "%.2fx", r);
-    }
-
-    private TextView text(String s, int sp, int color) {
-        TextView t = new TextView(a);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        return t;
     }
 
     private int dp(int v) {

@@ -339,6 +339,7 @@ public class MainActivity extends Activity {
             }
             current = new WeakReference<>(null);
         }
+        Ui.dismissAll(this);   // open sheets go with the activity (no leaked windows, v1.28)
         MAIN.removeCallbacks(blackWatch);
         MAIN.removeCallbacks(hideSnackRun);
         if (powerReceiver != null) { try { unregisterReceiver(powerReceiver); } catch (Exception ignored) {} powerReceiver = null; }

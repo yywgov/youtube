@@ -182,7 +182,6 @@ public final class Prefs {
     }
 
     public static int num(Context c, String key) { return get(c).getInt(key, PrefsModel.defInt(key)); }
-    public static boolean bool(Context c, String key, boolean def) { return get(c).getBoolean(key, def); }
     public static String str(Context c, String key, String def) {
         String v = get(c).getString(key, def);
         return v == null ? def : v;

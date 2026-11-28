@@ -181,4 +181,15 @@ public final class Logic {
         if (heightPx <= 0) return false;
         return dragPx > heightPx * 0.35f || (velocityPxS > 1000f * density && dragPx > 0);
     }
+
+    /** Sheet width for a window this wide (385, also after turning the phone): 560 dp past 600 dp, else full width (-1). */
+    public static int sheetWidthPx(int windowPx, float density) {
+        if (density <= 0) return -1;
+        return windowPx / density > 600f ? Math.round(560 * density) : -1;
+    }
+
+    /** Wake lock renewal (v1.28): renew well before the timeout, so hours of one stream never outlast it. */
+    public static long wakeRenewMs(long timeoutMs) {
+        return Math.max(60_000L, timeoutMs / 8);
+    }
 }

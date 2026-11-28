@@ -62,4 +62,5 @@
 - 字号用 `Ui.Type`（TITLE_L/TITLE_M/BODY_L/BODY_M/LABEL_L/LABEL_M/CAPTION/NUMERAL），只用 400/500；会变的数字 `Ui.tnum`。
 - 图标：`node tools/icons/gen-icons.mjs` 从 `tools/icons/kubai/`（Kubai Icons，MIT）和 `tools/icons/material/`（Material Symbols Rounded，Apache-2.0）生成 drawable；顶栏两个注入按钮的 path 也由它打印。启动器图标不在此脚本。
 - 弹层：`Ui.sheet`（`Ui.Sheet` 是 Dialog，dismiss 带退出动画、可拖动关闭）；确认 `Ui.confirmSheet`、表单 `Ui.formSheet`、多开关 `Ui.switchSheet`、多行编辑 `Ui.dialog`。不要为界面新开 Activity（onStop 会影响后台播放）。
-- 动效：只动 transform/opacity，曲线 `Ui.easeOut()/drawer()/easeInOut()`，时长常量在 Ui；`Prefs.animationsOff()` 时全部为 0。信息流和滚动不加动画。
+- 动效：只动 transform/opacity，曲线 `Ui.easeOut()/drawer()`，时长常量在 Ui；`Prefs.animationsOff()` 时全部为 0。信息流和滚动不加动画。
+- v1.28：弹层退出动画期间吞掉触摸（双击只执行一次），`Ui.dismissAll` 在 Activity 销毁时关闭弹层，旋转后弹层宽度跟随（`Logic.sheetWidthPx`）；播放工具不会叠开两个；更新同一时间只下载一个；播放唤醒锁每 30 分钟续期（`Logic.wakeRenewMs`）。诊断页三个「复制…记录」并为「复制完整日志」。注入 CSS 里自有控件的按压/减少动效/省电规则由一张列表生成（`own`），不要再手写重复规则；SVG 线性图标统一用 `lineIcon()`（02-helpers）。

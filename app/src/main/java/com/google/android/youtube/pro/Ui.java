@@ -23,12 +23,8 @@ import android.widget.TextView;
  */
 public final class Ui {
     public static final int BG = 0xFF0F0F0F;
-    public static final int SURFACE = 0xFF1E1E1E;
-    public static final int SURFACE_HI = 0xFF2A2A2A;
-    public static final int SHEET = 0xFF212121;
     public static final int TEXT = 0xFFF1F1F1;           // text 1 (same as m.youtube's text colour)
     public static final int TEXT_2 = 0xFFAAAAAA;
-    public static final int DIVIDER = 0x1FFFFFFF;
     /**
      * Brand red (v1.23, DESIGN.md): the lit face of the app icon. ACCENT fills (white text on it 5.9:1),
      * ACCENT_INK is the only red used for text, icons and dots on dark surfaces (6.7:1 on black).
@@ -38,20 +34,15 @@ public final class Ui {
     public static final int ACCENT_INK = 0xFFFF5468;
     public static final int ACCENT_TINT = 0x38C8102E;
     // (350) every native colour comes from here; a contract test keeps literals out of other classes
-    public static final int CHIP = 0xFF333333;        // chip / pill buttons on a sheet
     public static final int SNACK = 0xFF2A2A2A;       // snack bar background (v1.26, same as the injected #ytl-sb)
     public static final int HANDLE = 0xFF5F5F5F;      // drag handle on sheets
     public static final int HINT = 0xFF777777;        // input hint text
-    public static final int TEXT_3 = 0xFFCCCCCC;      // secondary text on dialogs
     public static final int BLACK_HINT = 0xFF9E9E9E;  // text on the black screen, ≈7:1 on black (377)
     public static final int OVERLAY_PILL = 0xB0000000; // translucent pill (touch lock, fullscreen moon)
     public static final int SWITCH_OFF = 0xFF8A8A8A;   // M3 off outline + knob
     public static final int BLACK = 0xFF000000;
     public static final int WHITE = 0xFFFFFFFF;
-    public static final int TRACK_OFF = 0x40FFFFFF;
 
-    /** Settings cards on the pure-black theme (v1.15): just enough lift to keep the groups apart. */
-    public static final int SURFACE_AMOLED = 0xFF121212;
     // three surface levels (v1.24, DESIGN.md): card / sheet / control, pure black and dark
     public static final int SURFACE_1_BLACK = 0xFF121212, SURFACE_2_BLACK = 0xFF1A1A1A, SURFACE_3_BLACK = 0xFF262626;
     public static final int SURFACE_1_DARK = 0xFF1C1C1C, SURFACE_2_DARK = 0xFF212121, SURFACE_3_DARK = 0xFF2E2E2E;
@@ -111,19 +102,11 @@ public final class Ui {
     /** Numbers that change (speed, seconds, version, MB, counts) keep their width. */
     public static void tnum(TextView v) { v.setFontFeatureSettings("tnum"); }
 
-    /** Same colour with another alpha (switch track). */
-    public static int withAlpha(int color, int alpha) {
-        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
-    }
     public static final int RING_TRACK = 0x33FFFFFF;      // unfilled part of the touch-lock ring (369)
     public static final int SWITCH_THUMB = 0xFFFFFFFF;
-    public static final int SWITCH_THUMB_OFF = 0xFFE0E0E0;
-    public static final int PRESSED = 0x22FFFFFF;
-    public static final int RADIUS_DP = 16;
     public static final int ROW_MIN_DP = 56;
     public static final int ROW_SUB_DP = 64;   // a row with an explanation line
     public static final int CARD_RADIUS_DP = 20;
-    public static final int ANIM_MS = 200;
 
     private Ui() {}
 
@@ -133,9 +116,7 @@ public final class Ui {
      */
     public static int accent(Context c) {
         String a = Prefs.str(c, Prefs.ACCENT, "");
-        if (Logic.isDefaultAccent(a)) return DEFAULT_ACCENT;
-        try { if (a.matches("#[0-9a-fA-F]{6}")) return 0xFF000000 | Integer.parseInt(a.substring(1), 16); } catch (Exception ignored) {}
-        return DEFAULT_ACCENT;
+        return Logic.isDefaultAccent(a) ? DEFAULT_ACCENT : parseColor(a);
     }
 
     /** Red for text / icons / dots on dark surfaces: always the bright ink, a picked colour only fills (G1). */
@@ -224,7 +205,11 @@ public final class Ui {
         style(b, LABEL_L);
         b.setMinHeight(dp(c, 48));
         b.setMinimumHeight(dp(c, 48));
-        b.setBackground(round(accent(c), dp(c, 24)));
+        int fill = accent(c);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_pressed}, round(fill == DEFAULT_ACCENT ? ACCENT_PRESSED : fill, dp(c, 24)));
+        bg.addState(new int[]{}, round(fill, dp(c, 24)));
+        b.setBackground(bg);
         pressScale(b);
         return b;
     }
@@ -306,11 +291,6 @@ public final class Ui {
         return new android.view.animation.PathInterpolator(0.32f, 0.72f, 0f, 1f);
     }
 
-    /** Ease-in-out (0.77, 0, 0.175, 1): things moving on screen (a selected segment). */
-    public static android.view.animation.Interpolator easeInOut() {
-        return new android.view.animation.PathInterpolator(0.77f, 0f, 0.175f, 1f);
-    }
-
     /**
      * Press feedback (v1.27) for buttons, segments and the seek buttons, not for list rows (they keep
      * the platform ripple): scale .96 in 100 ms, back in 160 ms, strong ease-out. Nothing when the
@@ -349,6 +329,21 @@ public final class Ui {
         return new Sheet(a, content);
     }
 
+    /** Sheets on screen right now (weak: a closed one is never held). */
+    private static final java.util.Map<Sheet, Boolean> OPEN = new java.util.WeakHashMap<>();
+
+    /** Activity destroyed: close its sheets at once instead of leaking their windows. */
+    public static void dismissAll(Activity a) {
+        for (Sheet s : new java.util.ArrayList<>(OPEN.keySet())) {
+            if (s != null && s.getOwnerActivity() == a) s.dismissNow();
+        }
+    }
+
+    /** A sheet already leaving (or gone) takes no second action from a quick double tap. */
+    static boolean closing(Dialog d) {
+        return d == null || (d instanceof Sheet ? ((Sheet) d).isClosing() || !d.isShowing() : !d.isShowing());
+    }
+
     /** The sheet window; dismiss() plays the exit and only then really closes. */
     public static final class Sheet extends Dialog {
         private final FrameLayout root;
@@ -361,6 +356,8 @@ public final class Ui {
         private float downY, startT;
         private boolean dragging;
         private android.view.VelocityTracker vt;
+        /** Ends the exit even when its animation is dropped; cancelled when the sheet is shown again. */
+        private final Runnable exitFallback = this::reallyDismiss;
 
         Sheet(Activity a, View content) {
             super(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
@@ -402,9 +399,16 @@ public final class Ui {
             box.addView(content);
             scroll.addView(box);
             panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(sheetWidth(a), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            final FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(sheetWidth(a), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             pp.topMargin = dp(a, 48);   // the scrim always shows above a tall sheet
             root.addView(panel, pp);
+            // turned while open (configChanges keeps the activity): the width follows the new screen,
+            // so a sheet opened in landscape is never wider than the portrait screen
+            root.addOnLayoutChangeListener((v, l0, t0, r0, b0, ol, ot, or0, ob) -> {
+                if (r0 - l0 == or0 - ol) return;
+                int want = Logic.sheetWidthPx(r0 - l0, v.getResources().getDisplayMetrics().density);
+                if (pp.width != want) { pp.width = want; panel.post(() -> panel.setLayoutParams(pp)); }
+            });
             grip.setOnTouchListener((v, ev) -> canDrag() && drag(ev, true));
             // navigation bar inset under the content (gesture or button navigation)
             root.setOnApplyWindowInsetsListener((v, ins) -> {
@@ -436,8 +440,15 @@ public final class Ui {
         }
 
         @Override public void show() {
+            panel.removeCallbacks(exitFallback);
+            panel.animate().cancel();
+            scrim.animate().cancel();
+            panel.setAlpha(1f);   // a sheet shown again after its exit starts from a clean state
+            panel.setTranslationY(0f);
+            scrim.setAlpha(1f);
             super.show();
             closing = false;
+            OPEN.put(this, Boolean.TRUE);
             if (Prefs.animationsOff(getContext())) return;
             panel.setVisibility(View.INVISIBLE);
             scrim.setAlpha(0f);
@@ -464,10 +475,27 @@ public final class Ui {
                     .withEndAction(this::reallyDismiss).start();
             scrim.animate().alpha(0f).setDuration(SHEET_OUT).setInterpolator(drawer()).start();
             // never stay open if the animation is dropped (window detached mid-way)
-            panel.postDelayed(this::reallyDismiss, SHEET_OUT + 150);
+            panel.postDelayed(exitFallback, SHEET_OUT + 150);
+        }
+
+        /** Closing: taps during the exit animation never reach a row a second time (double tap = one action). */
+        boolean isClosing() { return closing; }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+            if (closing) return true;
+            return super.dispatchTouchEvent(ev);
+        }
+
+        /** Gone at once, no animation: the activity is going away (no leaked window). */
+        void dismissNow() {
+            closing = true;
+            reallyDismiss();
         }
 
         private void reallyDismiss() {
+            panel.removeCallbacks(exitFallback);
+            if (vt != null) { vt.recycle(); vt = null; }
+            OPEN.remove(this);
             try { if (isShowing()) super.dismiss(); } catch (Exception ignored) {}
         }
 
@@ -613,12 +641,12 @@ public final class Ui {
         if (secondaryLabel != null) {
             android.widget.Button s = textButton(c, secondaryLabel);
             s.setTextColor(TEXT_2);
-            s.setOnClickListener(v -> { d.dismiss(); if (secondary != null) secondary.run(); });
+            s.setOnClickListener(v -> { if (closing(d)) return; d.dismiss(); if (secondary != null) secondary.run(); });
             row.addView(s, new LinearLayout.LayoutParams(-2, -2));
         }
         android.widget.Button p = filledButton(c, primaryLabel);
         p.setPadding(dp(c, 24), 0, dp(c, 24), 0);
-        p.setOnClickListener(v -> { d.dismiss(); if (primary != null) primary.run(); });
+        p.setOnClickListener(v -> { if (closing(d)) return; d.dismiss(); if (primary != null) primary.run(); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(c, 48));
         lp.leftMargin = dp(c, 8);
         row.addView(p, lp);
@@ -725,7 +753,7 @@ public final class Ui {
         cancel.setTextColor(TEXT_2);
         cancel.setOnClickListener(v -> d.dismiss());
         android.widget.Button ok = textButton(a, primaryLabel);
-        ok.setOnClickListener(v -> { d.dismiss(); if (primary != null) primary.run(); });
+        ok.setOnClickListener(v -> { if (!d.isShowing()) return; d.dismiss(); if (primary != null) primary.run(); });
         row.addView(cancel);
         row.addView(ok);
         box.addView(row);
@@ -798,21 +826,6 @@ public final class Ui {
         return lp;
     }
 
-    /** A chip that is the current choice shows a check icon instead of a ✓ character (354). */
-    public static void markChip(android.widget.Button b, boolean on) {
-        if (!on) { b.setCompoundDrawablesRelative(null, null, null, null); return; }
-        try {
-            android.graphics.drawable.Drawable d = b.getContext().getDrawable(R.drawable.ic_check);
-            if (d == null) return;
-            d = d.mutate();
-            d.setTint(accentText(b.getContext()));
-            int sz = dp(b.getContext(), 18);
-            d.setBounds(0, 0, sz, sz);
-            b.setCompoundDrawablesRelative(d, null, null, null);
-            b.setCompoundDrawablePadding(dp(b.getContext(), 4));
-        } catch (Throwable ignored) {}
-    }
-
     public interface Pick { void on(int which); }
 
     /**
@@ -853,7 +866,7 @@ public final class Ui {
             ripple(l);
             l.setContentDescription(labels[i]);
             if (android.os.Build.VERSION.SDK_INT >= 30) l.setStateDescription(i == sel ? "已选中" : "未选中");
-            l.setOnClickListener(v -> { d[0].dismiss(); cb.on(which); });
+            l.setOnClickListener(v -> { if (closing(d[0])) return; d[0].dismiss(); cb.on(which); });
             box.addView(l);
         }
         d[0] = sheet(a, box);

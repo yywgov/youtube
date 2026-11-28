@@ -309,7 +309,7 @@
     }
     function pre(list) { return list.map(function (s) { return 'html[data-ytl-perf] ' + s; }); }
     var H = RULES.hide;
-    for (var k in H) if (H.hasOwnProperty(k)) rule(H[k], 'display:none!important');
+    for (var k in H) if (Object.prototype.hasOwnProperty.call(H, k)) rule(H[k], 'display:none!important');
     rule(RULES.adCover, 'opacity:0!important');
     rule(RULES.adCoverPlayer, 'background:#000!important');
     // placeholder height from the screen width (265): 16:9 picture + title block, the real height is remembered (auto)
@@ -348,7 +348,8 @@
     out.push('html[data-ytl-compact] ytm-rich-item-renderer ytm-media-item .media-channel{display:none!important}');
     out.push('html[data-ytl-compact][data-ytl-perf] ytm-rich-item-renderer{contain-intrinsic-size:auto 120px;contain-intrinsic-size:auto max(96px,calc(23.625vw + 16px))}');
     // uniform cards (106/107/111)
-    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{border-radius:12px;overflow:hidden}');
+    // a faint inner line keeps a dark thumbnail apart from the black page
+    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}');
     out.push('html[data-ytl-cards] .media-item-headline,html[data-ytl-cards] ytm-media-item h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500}');
     out.push('html[data-ytl-cards] ' + RULES.sel.watchedBar.split(',').join(',html[data-ytl-cards] ') + '{min-height:4px}');
     out.push('html[data-ytl-cards] ytm-thumbnail-overlay-time-status-renderer,html[data-ytl-cards] .badge-shape-wiz--thumbnail-default{font-weight:600}');
@@ -365,17 +366,16 @@
     rule(RULES.perf.noAnim.map(function (x) { return 'html[data-ytl-lowpower] ' + x; }), 'animation:none!important;transition:none!important');
     // system "remove animations" (367): page transitions and our own fades off
     rule(RULES.perf.noAnim.map(function (x) { return 'html[data-ytl-lowmotion] ' + x; }), 'animation:none!important;transition:none!important');
-    out.push('html[data-ytl-lowmotion] #ytl-sb,html[data-ytl-lowmotion] #ytl-chips a{transition:none!important;animation:none!important}');
     // very large text (378): card titles get a third line instead of being cut after two
     out.push('html[data-ytl-bigfont] .media-item-headline,html[data-ytl-bigfont] ytm-media-item h3{-webkit-line-clamp:3!important}');
     // update ready (137)
     out.push('html[data-ytl-update] #ytl-gear{position:relative}html[data-ytl-update] #ytl-gear::after{content:"";position:absolute;top:11px;right:11px;width:10px;height:10px;border-radius:50%;background:var(--ytl-dot);box-shadow:0 0 0 2px var(--yt-spec-base-background,#0f0f0f)}');
     // search quick filters (125)
     out.push('#ytl-chips{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}#ytl-chips::-webkit-scrollbar{display:none}' +
-      '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap}' +
+      '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
+      'min-height:44px;box-sizing:border-box;display:flex;align-items:center}#ytl-chips{overscroll-behavior-x:contain}' +
       '#ytl-chips a[aria-current]{background:var(--ytl-accent);color:#fff}');
-    out.push('#ytl-tools{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 0 0 2px;color:inherit;fill:none}');
-    out.push('#ytl-gear{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 2px;color:inherit;fill:none}');
+    out.push('#ytl-gear,#ytl-tools{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:none;border:0;padding:0;margin:0 2px;color:inherit;fill:none}#ytl-tools{margin:0 0 0 2px}');
     out.push('#ytl-gear svg,#ytl-tools svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}');
     // snack / undo bar (v1.26): same look as the native one; enters with @starting-style (older WebViews just show it)
     out.push('#ytl-sb{position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:2147483646;display:flex;align-items:center;gap:12px;' +
@@ -383,13 +383,12 @@
       'border:1px solid rgba(255,255,255,.08);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.55);white-space:normal;max-width:560px;margin:0 auto;' +
       'transform:translateY(0);opacity:1;transition:transform .22s cubic-bezier(.23,1,.32,1),opacity .22s cubic-bezier(.23,1,.32,1)}' +
       '@starting-style{#ytl-sb{transform:translateY(8px);opacity:0}}' +
-      '#ytl-sb button{margin-left:auto;flex:0 0 auto;background:none;border:0;color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:4px 8px;margin-top:0;margin-bottom:0}');
+      '#ytl-sb button{margin-left:auto;flex:0 0 auto;background:none;border:0;color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:4px 8px;margin-top:0;margin-bottom:0;min-height:44px;box-sizing:border-box}');
     // batch 6 (v1.8.0)
     // search: auto-generated mixes (333)
     out.push('html[data-ytl-nomix][data-ytl-page="search"] [data-ytl-searchmix]{display:none!important}');
     // long press feedback (368): a light wash on the card while the finger is held
     out.push('[data-ytl-press]{background-color:rgba(128,128,128,.16)!important;border-radius:12px;transition:background-color .12s}');
-    out.push('html[data-ytl-lowmotion] [data-ytl-press]{transition:none}');
     // tools button only with a video (363)
     out.push('#ytl-tools[data-ytl-off]{display:none!important}');
     // empty feed note (326)
@@ -397,19 +396,18 @@
       'color:inherit;display:flex;gap:12px;align-items:center}html[dark] #ytl-empty,html[data-ytl-dark] #ytl-empty{background:var(--ytl-surface-1)}' +
       '#ytl-empty svg{flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.67}' +
       '#ytl-empty button{margin-left:auto;background:none;border:0;' +
-      'color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:8px;white-space:nowrap}' +
+      'color:var(--ytl-accent-text);font:500 15px/20px Roboto,system-ui,sans-serif;padding:8px;white-space:nowrap;min-height:44px;box-sizing:border-box}' +
       'html:not([dark]):not([data-ytl-dark]) #ytl-empty button{color:var(--ytl-accent)}');
     // tap polish (Material 3 / HIG): 44px chip hit area, no grey WebView flash, pressed state on our own buttons
-    out.push('#ytl-chips a{min-height:44px;box-sizing:border-box;display:flex;align-items:center}#ytl-chips{overscroll-behavior-x:contain}' +
-      '#ytl-chips a,#ytl-gear,#ytl-tools,#ytl-sb button,#ytl-empty button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;' +
+    // one list of our own controls for the press state, "remove animations" (367) and battery saver (147)
+    var own = ['#ytl-chips a', '#ytl-gear', '#ytl-tools', '#ytl-sb button', '#ytl-empty button'];
+    var ownAll = own.concat(['#ytl-sb', '[data-ytl-press]']);
+    function under(attr, list, suffix) { return list.map(function (x) { return 'html[' + attr + '] ' + x + (suffix || ''); }).join(','); }
+    out.push(own.join(',') + '{-webkit-tap-highlight-color:transparent;touch-action:manipulation;' +
       '-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:opacity .16s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}' +
-      '#ytl-chips a:active,#ytl-gear:active,#ytl-tools:active,#ytl-sb button:active,#ytl-empty button:active{opacity:.72;transform:scale(.96);transition-duration:.1s}' +
-      'html[data-ytl-lowmotion] #ytl-chips a,html[data-ytl-lowmotion] #ytl-gear,html[data-ytl-lowmotion] #ytl-tools,html[data-ytl-lowmotion] #ytl-sb button,html[data-ytl-lowmotion] #ytl-empty button{transition:none}' +
-      '#ytl-empty button,#ytl-sb button{min-height:44px;box-sizing:border-box}' +
-      'html[data-ytl-lowmotion] #ytl-chips a:active,html[data-ytl-lowmotion] #ytl-gear:active,html[data-ytl-lowmotion] #ytl-tools:active,html[data-ytl-lowmotion] #ytl-sb button:active,html[data-ytl-lowmotion] #ytl-empty button:active{transform:none}' +
-      'html[data-ytl-lowpower] #ytl-sb,html[data-ytl-lowpower] #ytl-chips a,html[data-ytl-lowpower] #ytl-gear,html[data-ytl-lowpower] #ytl-tools,html[data-ytl-lowpower] #ytl-sb button,html[data-ytl-lowpower] #ytl-empty button{transition:none!important}');
-    // uniform cards on: a faint inner line keeps a dark thumbnail apart from the black page
-    out.push('html[data-ytl-cards] .media-item-thumbnail-container,html[data-ytl-cards] yt-thumbnail-view-model{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}');
+      own.map(function (x) { return x + ':active'; }).join(',') + '{opacity:.72;transform:scale(.96);transition-duration:.1s}' +
+      under('data-ytl-lowmotion', ownAll) + ',' + under('data-ytl-lowpower', ownAll) + '{transition:none!important;animation:none!important}' +
+      under('data-ytl-lowmotion', own, ':active') + '{transform:none}');
     // scroll containment (NewPipe/M3 sheets): comment & engagement sheets don't chain scroll into the feed behind
     out.push('ytm-engagement-panel,.engagement-panel-content,ytm-comments-sheet-view,.bottom-sheet-content{overscroll-behavior-y:contain}');
     return out.join('\n');
@@ -466,6 +464,20 @@
   function adShowing() {
     var p = player();
     return !!(p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')));
+  }
+  /** Line icon (Kubai Icons, MIT; stroke 2 on 24): the top-bar buttons and the empty-feed note share it. */
+  function lineIcon(ds, size) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', String(size || 24)); svg.setAttribute('height', String(size || 24));
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < ds.length; i++) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', ds[i]);
+      svg.appendChild(p);
+    }
+    return svg;
   }
   // navigation indirection so tests can observe reloads
   var nav = {
@@ -2265,11 +2277,7 @@
       el.id = 'ytl-empty';
       el.setAttribute('role', 'status');
       // v1.26: a line eye-off icon (Kubai Icons, MIT) in front of the sentence
-      var NS = 'http://www.w3.org/2000/svg', ic = document.createElementNS(NS, 'svg');
-      ic.setAttribute('viewBox', '0 0 24 24'); ic.setAttribute('width', '20'); ic.setAttribute('height', '20'); ic.setAttribute('aria-hidden', 'true');
-      ['M3 12A9.75 9.75 0 0 1 21 12A9.75 9.75 0 0 1 3 12Z', 'M9.5 12A2.5 2.5 0 1 1 14.5 12A2.5 2.5 0 1 1 9.5 12Z', 'M5.207 5.207L18.793 18.793'].forEach(function (d) {
-        var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); ic.appendChild(p);
-      });
+      var ic = lineIcon(['M3 12A9.75 9.75 0 0 1 21 12A9.75 9.75 0 0 1 3 12Z', 'M9.5 12A2.5 2.5 0 1 1 14.5 12A2.5 2.5 0 1 1 9.5 12Z', 'M5.207 5.207L18.793 18.793'], 20);
       el.appendChild(ic);
       var span = document.createElement('span');
       var btn = document.createElement('button');
@@ -2752,19 +2760,6 @@
   // generated by tools/icons/gen-icons.mjs (sliders' lines are cut under the knobs)
   var ICON_GEAR = ["M9.479 5.914C9.336 5.973 9.191 5.833 9.245 5.688L9.898 3.942C9.968 3.756 10.103 3.392 10.386 3.196C10.669 3 11.057 3 11.255 3L12.745 3C12.943 3 13.331 3 13.614 3.196C13.897 3.392 14.032 3.756 14.102 3.942L14.755 5.688C14.809 5.833 14.664 5.973 14.521 5.914L14.521 5.914C14.378 5.855 14.374 5.653 14.515 5.589L16.212 4.816C16.393 4.733 16.745 4.572 17.084 4.634C17.423 4.695 17.697 4.969 17.837 5.11L18.89 6.163C19.031 6.303 19.305 6.577 19.366 6.916C19.428 7.255 19.267 7.607 19.184 7.788L18.411 9.485C18.347 9.626 18.145 9.622 18.086 9.479L18.086 9.479C18.027 9.336 18.167 9.191 18.312 9.245L20.058 9.898C20.244 9.968 20.608 10.103 20.804 10.386C21 10.669 21 11.057 21 11.255L21 12.745C21 12.943 21 13.331 20.804 13.614C20.608 13.897 20.244 14.032 20.058 14.102L18.312 14.755C18.167 14.809 18.027 14.664 18.086 14.521L18.086 14.521C18.145 14.378 18.347 14.374 18.411 14.515L19.184 16.212C19.267 16.393 19.428 16.745 19.366 17.084C19.305 17.423 19.031 17.697 18.89 17.837L17.837 18.89C17.697 19.031 17.423 19.305 17.084 19.366C16.745 19.428 16.393 19.267 16.212 19.184L14.515 18.411C14.374 18.347 14.378 18.145 14.521 18.086L14.521 18.086C14.664 18.027 14.809 18.167 14.755 18.312L14.102 20.058C14.032 20.244 13.897 20.608 13.614 20.804C13.331 21 12.943 21 12.745 21L11.255 21C11.057 21 10.669 21 10.386 20.804C10.103 20.608 9.968 20.244 9.898 20.058L9.245 18.312C9.191 18.167 9.336 18.027 9.479 18.086L9.479 18.086C9.622 18.145 9.626 18.347 9.485 18.411L7.788 19.184C7.607 19.267 7.255 19.428 6.916 19.366C6.577 19.305 6.303 19.031 6.163 18.89L5.11 17.837C4.969 17.697 4.695 17.423 4.634 17.084C4.572 16.745 4.733 16.393 4.816 16.212L5.589 14.515C5.653 14.374 5.855 14.378 5.914 14.521L5.914 14.521C5.973 14.664 5.833 14.809 5.688 14.755L3.942 14.102C3.756 14.032 3.392 13.897 3.196 13.614C3 13.331 3 12.943 3 12.745L3 11.255C3 11.057 3 10.669 3.196 10.386C3.392 10.103 3.756 9.968 3.942 9.898L5.688 9.245C5.833 9.191 5.973 9.336 5.914 9.479L5.914 9.479C5.855 9.622 5.653 9.626 5.589 9.485L4.816 7.788C4.733 7.607 4.572 7.255 4.634 6.916C4.695 6.577 4.969 6.303 5.11 6.163L6.163 5.11C6.303 4.969 6.577 4.695 6.916 4.634C7.255 4.572 7.607 4.733 7.788 4.816L9.485 5.589C9.626 5.653 9.622 5.855 9.479 5.914Z", "M9.375 12A2.625 2.625 0 1 1 14.625 12A2.625 2.625 0 1 1 9.375 12Z"];
   var ICON_SLIDERS = ["M4 7L12.25 7M19.75 7L20 7", "M4 17L4.25 17M11.75 17L20 17", "M13.25 7A2.75 2.75 0 1 1 18.75 7A2.75 2.75 0 1 1 13.25 7Z", "M5.25 17A2.75 2.75 0 1 1 10.75 17A2.75 2.75 0 1 1 5.25 17Z"];
-  function lineIcon(ds) {
-    var NS = 'http://www.w3.org/2000/svg';
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '24'); svg.setAttribute('height', '24');
-    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
-    for (var i = 0; i < ds.length; i++) {
-      var p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', ds[i]);
-      svg.appendChild(p);
-    }
-    return svg;
-  }
   var ensureGear = guard('gear', function () {
     if (document.getElementById('ytl-gear')) return;
     var logo = document.querySelector('ytm-home-logo');
@@ -2876,15 +2871,14 @@
     loginHint();
     try { checkObserverRoot(); } catch (e) { report('observer-root', e); }
   }
-  var passQueued = false, menuQueued = false, dirty = false;
+  var passQueued = false, menuQueued = false;
   var idle = window.requestIdleCallback
     ? function (f) { window.requestIdleCallback(f, { timeout: 300 }); }
     : function (f) { setTimeout(f, 16); };
   function queuePass() {
-    if (bg) { dirty = true; return; }
-    if (passQueued) return;
+    if (bg || passQueued) return;   // back in front: setBg runs a full pass
     passQueued = true;
-    setTimeout(function () { idle(function () { passQueued = false; if (bg) { dirty = true; return; } domPass(); }); }, 200);
+    setTimeout(function () { idle(function () { passQueued = false; if (!bg) domPass(); }); }, 200);
   }
   // menus / bottom sheets: hide feedback items in the next frame so they never flash
   var MENU_NODE_RE = /SHEET|MENU|DIALOG|POPUP|LIST-ITEM/;
@@ -2951,7 +2945,6 @@
       hideSbPrompt();
     } else if (started) {
       connectObserver();
-      dirty = false;
       fullNeeded = true;   // nothing was collected while the observer was off (256)
       queuePass();
     }
@@ -3016,7 +3009,9 @@
     filtersPaused: function () { return filtersPaused; }, refresh: refresh,
     // v1.15
     amoledScan: amoledScan, amoledVars: function () { return amoledVars.slice(); }, amoledSels: function () { return amoledSels.slice(); },
-    darkHint: darkHint, normColor: normColor
+    darkHint: darkHint, normColor: normColor,
+    // v1.28
+    lineIcon: lineIcon
   };
 
   // first frame (v1.15): the stylesheet and the page attributes go in at document start, so hidden parts

@@ -451,13 +451,22 @@ public class PlaybackService extends Service {
         }
     }
 
+    /**
+     * One long stream or mix plays for hours without a single state change (v1.28): the wake lock's
+     * 4 h timeout is re-armed every 30 min while playing, so the CPU never sleeps under it.
+     */
+    private final Runnable wakeRenew = () -> { if (isPlaying() && !longBuffer) acquireLocks(); };
+
     private void acquireLocks() {
         try { if (wakeLock != null) wakeLock.acquire(WAKE_LOCK_MS); } catch (Exception ignored) {}
+        MAIN.removeCallbacks(wakeRenew);
+        MAIN.postDelayed(wakeRenew, Logic.wakeRenewMs(WAKE_LOCK_MS));
         // the Wi-Fi saver experiment (271) is gone (473): the lock is always held while playing, so a night stream never drops
         try { if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire(); } catch (Exception ignored) {}
     }
 
     private void releaseLocks() {
+        MAIN.removeCallbacks(wakeRenew);
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) {}
         try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
     }

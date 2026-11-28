@@ -370,6 +370,10 @@
     out.push('html[data-ytl-bigfont] .media-item-headline,html[data-ytl-bigfont] ytm-media-item h3{-webkit-line-clamp:3!important}');
     // update ready (137)
     out.push('html[data-ytl-update] #ytl-gear{position:relative}html[data-ytl-update] #ytl-gear::after{content:"";position:absolute;top:11px;right:11px;width:10px;height:10px;border-radius:50%;background:var(--ytl-dot);box-shadow:0 0 0 2px var(--yt-spec-base-background,#0f0f0f)}');
+    // new since the last refresh (v1.29, like NewPipe's feed highlight): one bright-red dot before the title,
+    // only on home and only until the next refresh; no animation
+    out.push('html[data-ytl-page="home"] [data-ytl-new] h3::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;' +
+      'background:var(--ytl-dot);margin:0 6px 0 0;vertical-align:middle;position:relative;top:-1px}');
     // search quick filters (125)
     out.push('#ytl-chips{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}#ytl-chips::-webkit-scrollbar{display:none}' +
       '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
@@ -2196,6 +2200,8 @@
       var mark = key + '|' + (a ? a.getAttribute('href') : '');
       if (it.__ytlF === mark) continue;   // already judged (recycled nodes get a new href)
       it.__ytlF = mark;
+      var nw = it.getAttribute('data-ytl-new');   // a recycled card loses the "new" dot of the video it showed
+      if (nw && nw !== linkId(a)) it.removeAttribute('data-ytl-new');
       var why = adLabelHit(it) ? 'ad' : userOn ? filterReason(cardInfo(it), deep, it)
         : chanHidden && isHiddenId(linkId(a)) ? 'hidden' : '';
       if (why) { if (it.getAttribute('data-ytl-filter') !== why) { it.setAttribute('data-ytl-filter', why); filtered++; } }
@@ -2237,6 +2243,19 @@
     for (var i = 0; i < hist.length; i++) for (var j = 0; j < hist[i].length; j++) seen[hist[i][j]] = true;
     return ids.filter(function (x) { return !seen[x]; }).length;
   }
+  /* new since the last refreshes (v1.29, NewPipe's feed highlight): a red dot before the title of each
+   * card that was not on the first screens of the last 3 refreshes. Nothing when none or all are new. */
+  function markNew(links, ids, hist, n) {
+    if (!n || n >= ids.length) return;
+    var seen = {};
+    for (var i = 0; i < hist.length; i++) for (var j = 0; j < hist[i].length; j++) seen[hist[i][j]] = true;
+    for (var k = 0; k < links.length; k++) {
+      var id = linkId(links[k]);
+      if (!id || seen[id] || ids.indexOf(id) < 0) continue;
+      var it = links[k].closest(RULES.sel.feedItem);
+      if (it && !it.hasAttribute('data-ytl-new')) it.setAttribute('data-ytl-new', id);
+    }
+  }
   var countNew = guard('refresh-count', function () {
     if (countDone || pageType() !== 'home') return;
     var links = document.querySelectorAll('ytm-rich-item-renderer a[href*="/watch?v="], ytm-video-with-context-renderer a[href*="/watch?v="]');
@@ -2251,6 +2270,7 @@
     var n = newCount(ids, hist);
     noteRefreshResult(n);
     if (!cfg.refreshCount) return;
+    markNew(links, ids, hist, n);
     // how many cards the filters took away (321), so a short feed is not a mystery
     var gone = document.querySelectorAll('[data-ytl-filter]:not([data-ytl-filter="ad"]), [data-ytl-seen]').length;
     call('toast', (n ? S('newVideos', '更新了 {n} 个新视频').replace('{n}', n) : S('noNew', '暂时没有新视频，稍后再刷新试试')) +
@@ -2546,7 +2566,22 @@
     if (loginKey !== key) call('loginState', !!li);   // (346) Java hides "watch later" while signed out
     loginKey = key;
     accountCheck(li ? String(ytcfg.get('DATASYNC_ID') || '') : '');
+    loginLostCheck(li);
   });
+  /* signed out by itself (v1.29): this device was signed in before and a list page now says signed out
+   * (cookies lost, session ended). Java shows one bar with a way back in, unless the user just opened
+   * the sign-out page. Once per loss; signing in again re-arms it. */
+  var WAS_IN = 'ytl_was_in';
+  function loginLostCheck(li) {
+    try {
+      if (li) { if (localStorage.getItem(WAS_IN) !== '1') localStorage.setItem(WAS_IN, '1'); return; }
+      if (localStorage.getItem(WAS_IN) !== '1') return;
+      if (!/^(?:home|subs|library|history)$/.test(pageType())) return;
+      localStorage.setItem(WAS_IN, '0');
+    } catch (e) { return; }
+    log('login', 'was signed in, now signed out');
+    call('loginLost');
+  }
   /* another account than last time (345): the home feed may still be the old account's cached copy,
    * so it is refreshed once. Only on home, never while playing, at most once a minute. */
   var ACCT_KEY = 'ytl_acct';
@@ -3011,7 +3046,9 @@
     amoledScan: amoledScan, amoledVars: function () { return amoledVars.slice(); }, amoledSels: function () { return amoledSels.slice(); },
     darkHint: darkHint, normColor: normColor,
     // v1.28
-    lineIcon: lineIcon
+    lineIcon: lineIcon,
+    // v1.29
+    markNew: markNew, loginLostCheck: loginLostCheck
   };
 
   // first frame (v1.15): the stylesheet and the page attributes go in at document start, so hidden parts

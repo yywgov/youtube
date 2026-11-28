@@ -192,4 +192,13 @@ public final class Logic {
     public static long wakeRenewMs(long timeoutMs) {
         return Math.max(60_000L, timeoutMs / 8);
     }
+
+    /** A sign-out the user asked for (v1.29): YouTube's /logout or Google's Logout page, never a login lost by itself. */
+    public static boolean isSignOutUrl(String url) {
+        if (url == null) return false;
+        String host = hostOf(url);
+        String u = url.toLowerCase(java.util.Locale.ROOT);
+        if (host.endsWith("youtube.com")) return u.matches("https?://[^/]+/logout(?:[/?#].*)?");
+        return host.startsWith("accounts.google.") && u.contains("/logout");
+    }
 }

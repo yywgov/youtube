@@ -156,6 +156,8 @@
       var mark = key + '|' + (a ? a.getAttribute('href') : '');
       if (it.__ytlF === mark) continue;   // already judged (recycled nodes get a new href)
       it.__ytlF = mark;
+      var nw = it.getAttribute('data-ytl-new');   // a recycled card loses the "new" dot of the video it showed
+      if (nw && nw !== linkId(a)) it.removeAttribute('data-ytl-new');
       var why = adLabelHit(it) ? 'ad' : userOn ? filterReason(cardInfo(it), deep, it)
         : chanHidden && isHiddenId(linkId(a)) ? 'hidden' : '';
       if (why) { if (it.getAttribute('data-ytl-filter') !== why) { it.setAttribute('data-ytl-filter', why); filtered++; } }
@@ -197,6 +199,19 @@
     for (var i = 0; i < hist.length; i++) for (var j = 0; j < hist[i].length; j++) seen[hist[i][j]] = true;
     return ids.filter(function (x) { return !seen[x]; }).length;
   }
+  /* new since the last refreshes (v1.29, NewPipe's feed highlight): a red dot before the title of each
+   * card that was not on the first screens of the last 3 refreshes. Nothing when none or all are new. */
+  function markNew(links, ids, hist, n) {
+    if (!n || n >= ids.length) return;
+    var seen = {};
+    for (var i = 0; i < hist.length; i++) for (var j = 0; j < hist[i].length; j++) seen[hist[i][j]] = true;
+    for (var k = 0; k < links.length; k++) {
+      var id = linkId(links[k]);
+      if (!id || seen[id] || ids.indexOf(id) < 0) continue;
+      var it = links[k].closest(RULES.sel.feedItem);
+      if (it && !it.hasAttribute('data-ytl-new')) it.setAttribute('data-ytl-new', id);
+    }
+  }
   var countNew = guard('refresh-count', function () {
     if (countDone || pageType() !== 'home') return;
     var links = document.querySelectorAll('ytm-rich-item-renderer a[href*="/watch?v="], ytm-video-with-context-renderer a[href*="/watch?v="]');
@@ -211,6 +226,7 @@
     var n = newCount(ids, hist);
     noteRefreshResult(n);
     if (!cfg.refreshCount) return;
+    markNew(links, ids, hist, n);
     // how many cards the filters took away (321), so a short feed is not a mystery
     var gone = document.querySelectorAll('[data-ytl-filter]:not([data-ytl-filter="ad"]), [data-ytl-seen]').length;
     call('toast', (n ? S('newVideos', '更新了 {n} 个新视频').replace('{n}', n) : S('noNew', '暂时没有新视频，稍后再刷新试试')) +

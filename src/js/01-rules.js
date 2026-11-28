@@ -226,6 +226,10 @@
     out.push('html[data-ytl-bigfont] .media-item-headline,html[data-ytl-bigfont] ytm-media-item h3{-webkit-line-clamp:3!important}');
     // update ready (137)
     out.push('html[data-ytl-update] #ytl-gear{position:relative}html[data-ytl-update] #ytl-gear::after{content:"";position:absolute;top:11px;right:11px;width:10px;height:10px;border-radius:50%;background:var(--ytl-dot);box-shadow:0 0 0 2px var(--yt-spec-base-background,#0f0f0f)}');
+    // new since the last refresh (v1.29, like NewPipe's feed highlight): one bright-red dot before the title,
+    // only on home and only until the next refresh; no animation
+    out.push('html[data-ytl-page="home"] [data-ytl-new] h3::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;' +
+      'background:var(--ytl-dot);margin:0 6px 0 0;vertical-align:middle;position:relative;top:-1px}');
     // search quick filters (125)
     out.push('#ytl-chips{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}#ytl-chips::-webkit-scrollbar{display:none}' +
       '#ytl-chips a{flex:0 0 auto;padding:6px 12px;border-radius:8px;background:rgba(128,128,128,.18);color:inherit;font:500 13px/18px system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +

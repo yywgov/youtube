@@ -14,7 +14,22 @@
     if (loginKey !== key) call('loginState', !!li);   // (346) Java hides "watch later" while signed out
     loginKey = key;
     accountCheck(li ? String(ytcfg.get('DATASYNC_ID') || '') : '');
+    loginLostCheck(li);
   });
+  /* signed out by itself (v1.29): this device was signed in before and a list page now says signed out
+   * (cookies lost, session ended). Java shows one bar with a way back in, unless the user just opened
+   * the sign-out page. Once per loss; signing in again re-arms it. */
+  var WAS_IN = 'ytl_was_in';
+  function loginLostCheck(li) {
+    try {
+      if (li) { if (localStorage.getItem(WAS_IN) !== '1') localStorage.setItem(WAS_IN, '1'); return; }
+      if (localStorage.getItem(WAS_IN) !== '1') return;
+      if (!/^(?:home|subs|library|history)$/.test(pageType())) return;
+      localStorage.setItem(WAS_IN, '0');
+    } catch (e) { return; }
+    log('login', 'was signed in, now signed out');
+    call('loginLost');
+  }
   /* another account than last time (345): the home feed may still be the old account's cached copy,
    * so it is refreshed once. Only on home, never while playing, at most once a minute. */
   var ACCT_KEY = 'ytl_acct';

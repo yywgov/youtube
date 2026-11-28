@@ -474,6 +474,7 @@ public class MainActivity extends Activity {
     // ===================== callbacks from the WebView clients / bridge =====================
 
     public void onPageStarted(String url) {
+        noteSignOut(url);
         currentUrl = url;
         pageHost = Logic.hostOf(url);
         pageAtTop = true;
@@ -505,6 +506,7 @@ public class MainActivity extends Activity {
     }
 
     public void onUrlChanged(String url) {
+        noteSignOut(url);
         currentUrl = url;
         pageHost = Logic.hostOf(url);
         if (!isPlayerUrl(url)) pageAtTop = web == null || web.getScrollY() == 0;
@@ -903,6 +905,24 @@ public class MainActivity extends Activity {
         if (signedIn == on) return;
         signedIn = on;
         PlaybackService.refresh();   // the notification's "watch later" button follows
+    }
+
+    // ---- signed out by itself (v1.29): cookies gone after an update, a cleared WebView, Google ending the session ----
+    private long signOutAt = 0;
+
+    /** The user opened YouTube's / Google's sign-out page: the "signed out" bar that follows is not shown. */
+    private void noteSignOut(String url) {
+        if (Logic.isSignOutUrl(url)) signOutAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    /** The page was signed in before and is not now: one bar with a way back in (not after signing out on purpose). */
+    public void showLoginLost() {
+        if (signOutAt > 0 && android.os.SystemClock.elapsedRealtime() - signOutAt < 10 * 60_000L) return;
+        Diag.log("login", "signed out without the sign-out page: offered to sign in again");
+        if (!visible || blackView != null || lockView != null) return;
+        showSnack("YouTube 已退出登录，订阅和稍后观看暂不可用", "重新登录", () -> {
+            if (web != null) web.loadUrl("https://accounts.google.com/ServiceLogin?service=youtube&continue=" + Uri.encode(HOME));
+        }, 9000);
     }
 
     /** First time home is opened signed out (347): one bar, never again. */

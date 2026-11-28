@@ -64,3 +64,4 @@
 - 弹层：`Ui.sheet`（`Ui.Sheet` 是 Dialog，dismiss 带退出动画、可拖动关闭）；确认 `Ui.confirmSheet`、表单 `Ui.formSheet`、多开关 `Ui.switchSheet`、多行编辑 `Ui.dialog`。不要为界面新开 Activity（onStop 会影响后台播放）。
 - 动效：只动 transform/opacity，曲线 `Ui.easeOut()/drawer()`，时长常量在 Ui；`Prefs.animationsOff()` 时全部为 0。信息流和滚动不加动画。
 - v1.28：弹层退出动画期间吞掉触摸（双击只执行一次），`Ui.dismissAll` 在 Activity 销毁时关闭弹层，旋转后弹层宽度跟随（`Logic.sheetWidthPx`）；播放工具不会叠开两个；更新同一时间只下载一个；播放唤醒锁每 30 分钟续期（`Logic.wakeRenewMs`）。诊断页三个「复制…记录」并为「复制完整日志」。注入 CSS 里自有控件的按压/减少动效/省电规则由一张列表生成（`own`），不要再手写重复规则；SVG 线性图标统一用 `lineIcon()`（02-helpers）。
+- v1.29：刷新后首页「新视频」红点（`markNew`，与最近 3 次刷新首屏比较，跟随「下拉刷新」里的刷新提示开关，无新 key；localStorage 仍是 ytl_home_hist）；登录自己掉了时一条提示条（JS `loginLostCheck` + localStorage `ytl_was_in`，桥方法 `loginLost`；打开过 /logout 或 Google Logout 页 10 分钟内不提示，`Logic.isSignOutUrl`）。

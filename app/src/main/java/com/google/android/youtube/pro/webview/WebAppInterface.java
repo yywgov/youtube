@@ -241,6 +241,13 @@ public class WebAppInterface {
         onUi(MainActivity::showLoginHint);
     }
 
+    /** Signed in before, signed out now (v1.29): one bar with a way to sign in again. */
+    @JavascriptInterface
+    public void loginLost() {
+        if (!allowed("loginLost")) return;
+        onUi(MainActivity::showLoginLost);
+    }
+
     /** Offline check for the refresh (318); unknown counts as online. */
     @JavascriptInterface
     public boolean isOnline() {

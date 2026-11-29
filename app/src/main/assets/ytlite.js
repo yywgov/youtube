@@ -2233,7 +2233,7 @@
   function homeHistory() {
     var h = null;
     try { h = JSON.parse(localStorage.getItem(HOME_HIST) || 'null'); } catch (e) {}
-    if (Array.isArray(h)) return h.filter(Array.isArray).slice(-3);
+    if (Array.isArray(h)) return h.filter(Array.isArray).map(function (a) { return a.filter(function (x) { return typeof x === 'string'; }); }).slice(-3);   // v1.30: drop corrupt entries
     var prev = [];
     try { prev = JSON.parse(localStorage.getItem('ytl_home_ids') || '[]') || []; } catch (e) {}   // v1.6 and older
     return Array.isArray(prev) && prev.length ? [prev] : [];

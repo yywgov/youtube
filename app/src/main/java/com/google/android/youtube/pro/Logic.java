@@ -201,4 +201,13 @@ public final class Logic {
         if (host.endsWith("youtube.com")) return u.matches("https?://[^/]+/logout(?:[/?#].*)?");
         return host.startsWith("accounts.google.") && u.contains("/logout");
     }
+
+    /**
+     * Main-frame load errors that mean "the network let us down" and get the retry screen (v1.31):
+     * host lookup -2, unknown -1 (connection reset / network switched), connect -6, io -7,
+     * timeout -8, TLS handshake -11 (captive portal, wrong device clock).
+     */
+    public static boolean isNetworkLoadError(int code) {
+        return code == -1 || code == -2 || code == -6 || code == -7 || code == -8 || code == -11;
+    }
 }

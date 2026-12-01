@@ -114,7 +114,7 @@ public class YTProWebViewClient extends WebViewClient {
         super.onReceivedError(view, request, error);
         if (request == null || !request.isForMainFrame() || error == null) return;
         int code = error.getErrorCode();
-        if (code == ERROR_HOST_LOOKUP || code == ERROR_CONNECT || code == ERROR_TIMEOUT || code == ERROR_IO) {
+        if (com.google.android.youtube.pro.Logic.isNetworkLoadError(code)) {
             activity.onMainFrameError(request.getUrl() == null ? null : request.getUrl().toString(), code);
         }
     }

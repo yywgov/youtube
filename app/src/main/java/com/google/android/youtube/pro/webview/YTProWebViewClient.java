@@ -119,6 +119,18 @@ public class YTProWebViewClient extends WebViewClient {
         }
     }
 
+    /** YouTube answered the main page with a server error (429/5xx): same retry screen as a network failure. */
+    @Override
+    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+        super.onReceivedHttpError(view, request, response);
+        if (request == null || response == null || !request.isForMainFrame() || request.getUrl() == null) return;
+        String u = request.getUrl().toString();
+        if (com.google.android.youtube.pro.Logic.isYouTubeHost(u)
+                && com.google.android.youtube.pro.Logic.isServerLoadError(response.getStatusCode())) {
+            activity.onMainFrameError(u, -1000 - response.getStatusCode());
+        }
+    }
+
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
         // Renderer crashed or was killed for memory: rebuild instead of crashing the app.

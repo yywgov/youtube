@@ -1426,6 +1426,8 @@ public class MainActivity extends Activity {
         if (errorPanel == null) return;
         errorText.setText(code == android.webkit.WebViewClient.ERROR_TIMEOUT
                 ? "加载超时。网络恢复后会自动重试。"
+                : code <= -1400 && code >= -1600
+                ? "YouTube 暂时无法响应。请稍后点「重试」。"
                 : code == android.webkit.WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
                 ? "安全连接失败。请检查网络是否需要登录，以及手机的日期和时间。"
                 : "请检查网络连接。网络恢复后会自动重试。");

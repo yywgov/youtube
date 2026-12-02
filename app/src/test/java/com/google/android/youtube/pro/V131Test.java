@@ -8,4 +8,8 @@ public class V131Test {
         for (int c : new int[]{-1, -2, -6, -7, -8, -11}) assertTrue(Logic.isNetworkLoadError(c));
         for (int c : new int[]{0, -3, -10, -12, -14}) assertFalse(Logic.isNetworkLoadError(c));
     }
+    @Test public void serverLoadErrors() {
+        for (int c : new int[]{429, 500, 502, 503, 504}) assertTrue(Logic.isServerLoadError(c));
+        for (int c : new int[]{200, 301, 400, 403, 404, 410, 501}) assertFalse(Logic.isServerLoadError(c));
+    }
 }

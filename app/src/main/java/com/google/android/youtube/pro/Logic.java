@@ -210,4 +210,9 @@ public final class Logic {
     public static boolean isNetworkLoadError(int code) {
         return code == -1 || code == -2 || code == -6 || code == -7 || code == -8 || code == -11;
     }
+
+    /** Main-frame server errors that get the retry screen too (v1.32): 429 and 500/502/503/504 from YouTube itself. */
+    public static boolean isServerLoadError(int status) {
+        return status == 429 || status == 500 || status == 502 || status == 503 || status == 504;
+    }
 }

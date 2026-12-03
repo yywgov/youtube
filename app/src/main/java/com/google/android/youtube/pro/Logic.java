@@ -205,10 +205,11 @@ public final class Logic {
     /**
      * Main-frame load errors that mean "the network let us down" and get the retry screen (v1.31):
      * host lookup -2, unknown -1 (connection reset / network switched), connect -6, io -7,
-     * timeout -8, TLS handshake -11 (captive portal, wrong device clock).
+     * timeout -8, TLS handshake -11 (captive portal, wrong device clock),
+     * redirect loop -9 and too many requests -15 (v1.33).
      */
     public static boolean isNetworkLoadError(int code) {
-        return code == -1 || code == -2 || code == -6 || code == -7 || code == -8 || code == -11;
+        return code == -1 || code == -2 || code == -6 || code == -7 || code == -8 || code == -9 || code == -11 || code == -15;
     }
 
     /** Main-frame server errors that get the retry screen too (v1.32): 429 and 500/502/503/504 from YouTube itself. */

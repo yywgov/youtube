@@ -30,13 +30,14 @@ public class PrefsModelTest {
     }
 
     static final int B6_BOOL = 9, B6_INT = 1;
+    static final int V134_BOOL = 1;   // glassUi
 
     @Test public void keyListsUnchanged() {
         // v1.5.1's 51 keys + batch 5's 8 + batch 6's new ones (never a rename)
-        assertEquals(35 + 5 + B6_BOOL, PrefsModel.BOOL_KEYS.length);
+        assertEquals(35 + 5 + B6_BOOL + V134_BOOL, PrefsModel.BOOL_KEYS.length);
         assertEquals(5 + 3 + B6_INT, PrefsModel.INT_KEYS.length);
         assertEquals(11, PrefsModel.STR_KEYS.length);
-        assertEquals(59 + B6_BOOL + B6_INT, new java.util.HashSet<>(PrefsModel.allKeys()).size());
+        assertEquals(59 + B6_BOOL + B6_INT + V134_BOOL, new java.util.HashSet<>(PrefsModel.allKeys()).size());
     }
 
     @Test public void migrateWritesSchemaKeepsEveryValueAndIsIdempotent() {

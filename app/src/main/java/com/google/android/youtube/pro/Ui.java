@@ -52,6 +52,37 @@ public final class Ui {
     public static final int HAIRLINE = 0x14FFFFFF;        // 8 % white
     public static final int HAIRLINE_STRONG = 0x24FFFFFF; // 14 % white
 
+    // ---- liquid glass (v1.34, Glass.java): rims, sheens and tints as alpha over the surfaces above ----
+    public static final int GLASS_RIM_TOP = 0x57FFFFFF;     // 34 % white: the lit top edge
+    public static final int GLASS_RIM_MID = 0x1AFFFFFF;     // 10 %
+    public static final int GLASS_RIM_BOTTOM = 0x12FFFFFF;  // 7 %: the edge still reads at the bottom
+    public static final int GLASS_SHEEN = 0x17FFFFFF;       // 9 % inner highlight band along the top
+    public static final int GLASS_SPEC = 0x3DFFFFFF;        // 24 % specular spot under the finger
+    public static final int GLASS_CONTROL = 0x17FFFFFF;     // translucent control on a glass sheet
+    public static final int GLASS_CLEAR = 0x29FFFFFF;       // swollen knob / thumb: a clear lens
+    public static final int GLASS_KNOB_RIM = 0xE6FFFFFF;    // that lens's rim
+    public static final int GLASS_SHADOW = 0x47000000;      // knob contact shadow
+    public static final int GLASS_TRACK_OFF = 0x2EFFFFFF;   // switch track off: frosted white
+    public static final int GLASS_PILL = 0x9E161616;        // pill over the video (touch lock, fullscreen tools)
+    public static final int SCRIM_GLASS_BLACK = 0x57000000; // 34 % behind a blurred sheet (the blur does the rest)
+    public static final int SCRIM_GLASS_DARK = 0x42000000;  // 26 %
+    /** Sheet / dialog body opacity with a real blur behind it, and without (simulated: denser). */
+    public static final int GLASS_ALPHA_BLUR = 0xC4, GLASS_ALPHA_SIM = 0xF2, GLASS_ALPHA_SNACK = 0xE0;
+
+    /** Same colour, new alpha (0–255). */
+    public static int withAlpha(int color, int alpha) {
+        return (Math.max(0, Math.min(255, alpha)) << 24) | (color & 0x00FFFFFF);
+    }
+
+    /** ARGB blend from a to b (t 0–1), alpha included. */
+    public static int mix(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int aa = a >>> 24, ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        int ba = b >>> 24, br = (b >> 16) & 255, bgc = (b >> 8) & 255, bb = b & 255;
+        return (Math.round(aa + (ba - aa) * t) << 24) | (Math.round(ar + (br - ar) * t) << 16)
+                | (Math.round(ag + (bgc - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+    }
+
     /** Pure-black (AMOLED) theme switched on (91; on by default since v1.15). */
     public static boolean amoled(Context c) { return Prefs.on(c, Prefs.AMOLED); }
 
@@ -206,10 +237,14 @@ public final class Ui {
         b.setMinHeight(dp(c, 48));
         b.setMinimumHeight(dp(c, 48));
         int fill = accent(c);
-        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_pressed}, round(fill == DEFAULT_ACCENT ? ACCENT_PRESSED : fill, dp(c, 24)));
-        bg.addState(new int[]{}, round(fill, dp(c, 24)));
-        b.setBackground(bg);
+        if (Glass.on(c)) {
+            b.setBackground(new Glass.Surface(c, fill, 0xFF, dp(c, 24), false, true));   // red glass, light follows the finger
+        } else {
+            android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+            bg.addState(new int[]{android.R.attr.state_pressed}, round(fill == DEFAULT_ACCENT ? ACCENT_PRESSED : fill, dp(c, 24)));
+            bg.addState(new int[]{}, round(fill, dp(c, 24)));
+            b.setBackground(bg);
+        }
         pressScale(b);
         return b;
     }
@@ -299,17 +334,23 @@ public final class Ui {
     public static void pressScale(View v) {
         if (Prefs.animationsOff(v.getContext())) return;
         android.animation.StateListAnimator sla = new android.animation.StateListAnimator();
-        sla.addState(new int[]{android.R.attr.state_pressed}, scaleTo(v, 0.96f, PRESS_IN));
-        sla.addState(new int[]{}, scaleTo(v, 1f, PRESS_OUT));
+        if (Glass.on(v.getContext())) {
+            // v1.34 glass: sinks a little further, springs back past its size and settles (ζ 0.55)
+            sla.addState(new int[]{android.R.attr.state_pressed}, scaleTo(v, 0.94f, PRESS_IN, easeOut()));
+            sla.addState(new int[]{}, scaleTo(v, 1f, Glass.RELEASE_MS, Glass.release()));
+        } else {
+            sla.addState(new int[]{android.R.attr.state_pressed}, scaleTo(v, 0.96f, PRESS_IN, easeOut()));
+            sla.addState(new int[]{}, scaleTo(v, 1f, PRESS_OUT, easeOut()));
+        }
         v.setStateListAnimator(sla);
     }
 
-    private static android.animation.Animator scaleTo(View v, float to, int ms) {
+    private static android.animation.Animator scaleTo(View v, float to, int ms, android.animation.TimeInterpolator ip) {
         android.animation.AnimatorSet set = new android.animation.AnimatorSet();
         set.playTogether(android.animation.ObjectAnimator.ofFloat(v, "scaleX", to),
                 android.animation.ObjectAnimator.ofFloat(v, "scaleY", to));
         set.setDuration(ms);
-        set.setInterpolator(easeOut());
+        set.setInterpolator(ip);
         return set;
     }
 
@@ -358,13 +399,17 @@ public final class Ui {
         private android.view.VelocityTracker vt;
         /** Ends the exit even when its animation is dropped; cancelled when the sheet is shown again. */
         private final Runnable exitFallback = this::reallyDismiss;
+        /** v1.34: glass body; blur = the window manager blurs what is behind (Android 12+). */
+        private final boolean glass, blur;
 
         Sheet(Activity a, View content) {
             super(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
             setOwnerActivity(a);
             root = new FrameLayout(a);
             scrim = new View(a);
-            scrim.setBackgroundColor(amoled(a) ? SCRIM_BLACK : SCRIM_DARK);
+            glass = Glass.on(a);
+            blur = glass && Glass.canBlur(a);
+            scrim.setBackgroundColor(blur ? (amoled(a) ? SCRIM_GLASS_BLACK : SCRIM_GLASS_DARK) : (amoled(a) ? SCRIM_BLACK : SCRIM_DARK));
             scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             scrim.setOnClickListener(v -> { if (outsideCancels && cancelable) cancel(); });
             root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
@@ -372,11 +417,16 @@ public final class Ui {
             panel = new LinearLayout(a);
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setClickable(true);   // taps on the sheet never reach the scrim
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(sheetBg(a));
             float r = dp(a, 28);
-            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-            panel.setBackground(bg);
+            if (glass) {
+                // translucent body over the blurred page (or a denser one when nothing blurs), lit rim on top
+                panel.setBackground(new Glass.Surface(a, sheetBg(a), blur ? GLASS_ALPHA_BLUR : GLASS_ALPHA_SIM, r, true, false));
+            } else {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(sheetBg(a));
+                bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+                panel.setBackground(bg);
+            }
             if (android.os.Build.VERSION.SDK_INT >= 29) panel.setForceDarkAllowed(false);   // (392)
             // handle: 32 x 4 dp, in a 24 dp tall strip that also takes the drag
             FrameLayout grip = new FrameLayout(a);
@@ -385,7 +435,7 @@ public final class Ui {
             grip.addView(handle, new FrameLayout.LayoutParams(dp(a, 32), dp(a, 4), Gravity.CENTER));
             grip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             panel.addView(grip, new LinearLayout.LayoutParams(-1, dp(a, 24)));
-            if (amoled(a)) {   // a black sheet still shows its top edge
+            if (amoled(a) && !glass) {   // a black sheet still shows its top edge (the glass rim does that itself)
                 View edge = new View(a);
                 edge.setBackgroundColor(HAIRLINE_STRONG);
                 FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(-1, Math.max(1, dp(a, 1)), Gravity.TOP);
@@ -445,11 +495,13 @@ public final class Ui {
             scrim.animate().cancel();
             panel.setAlpha(1f);   // a sheet shown again after its exit starts from a clean state
             panel.setTranslationY(0f);
+            panel.setScaleX(1f);
+            panel.setScaleY(1f);
             scrim.setAlpha(1f);
             super.show();
             closing = false;
             OPEN.put(this, Boolean.TRUE);
-            if (Prefs.animationsOff(getContext())) return;
+            if (Prefs.animationsOff(getContext())) { if (blur) Glass.blurBehind(getWindow(), Glass.blurPx(getContext())); return; }
             panel.setVisibility(View.INVISIBLE);
             scrim.setAlpha(0f);
             panel.post(() -> {
@@ -458,6 +510,15 @@ public final class Ui {
                 panel.setVisibility(View.VISIBLE);
                 panel.animate().translationY(0f).setDuration(SHEET_IN).setInterpolator(drawer()).start();
                 scrim.animate().alpha(1f).setDuration(SHEET_IN).setInterpolator(drawer()).start();
+                if (glass) {
+                    // the glass rises a touch under its size and settles on a spring (pivot: bottom centre)
+                    panel.setPivotX(panel.getWidth() / 2f);
+                    panel.setPivotY(h);
+                    panel.setScaleX(0.96f);
+                    panel.setScaleY(0.96f);
+                    panel.animate().scaleX(1f).scaleY(1f).setDuration(SHEET_IN + 200).setInterpolator(new Glass.Spring(0.62f)).start();
+                }
+                if (blur) Glass.rampBlur(panel, getWindow(), 0, Glass.blurPx(getContext()), SHEET_IN);
             });
         }
 
@@ -474,6 +535,7 @@ public final class Ui {
             panel.animate().translationY(to).alpha(0f).setDuration(SHEET_OUT).setInterpolator(drawer())
                     .withEndAction(this::reallyDismiss).start();
             scrim.animate().alpha(0f).setDuration(SHEET_OUT).setInterpolator(drawer()).start();
+            if (blur) Glass.rampBlur(panel, getWindow(), Glass.blurPx(getContext()), 0, SHEET_OUT - 40);
             // never stay open if the animation is dropped (window detached mid-way)
             panel.postDelayed(exitFallback, SHEET_OUT + 150);
         }
@@ -740,9 +802,14 @@ public final class Ui {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(a, 24), 0, dp(a, 16));
-        GradientDrawable bg = round(sheetBg(a), dp(a, 28));
-        if (amoled(a)) bg.setStroke(Math.max(1, dp(a, 1)), HAIRLINE_STRONG);
-        box.setBackground(bg);
+        final boolean glass = Glass.on(a), blur = glass && Glass.canBlur(a);
+        if (glass) {
+            box.setBackground(new Glass.Surface(a, sheetBg(a), blur ? GLASS_ALPHA_BLUR : GLASS_ALPHA_SIM, dp(a, 28), false, false));
+        } else {
+            GradientDrawable bg = round(sheetBg(a), dp(a, 28));
+            if (amoled(a)) bg.setStroke(Math.max(1, dp(a, 1)), HAIRLINE_STRONG);
+            box.setBackground(bg);
+        }
         box.addView(sheetTitle(a, title));
         box.addView(body);
         LinearLayout row = new LinearLayout(a);
@@ -764,15 +831,18 @@ public final class Ui {
             int wdp = a.getResources().getConfiguration().screenWidthDp;
             w.setLayout(wdp > 600 ? dp(a, 560) : a.getResources().getDisplayMetrics().widthPixels - dp(a, 48), ViewGroup.LayoutParams.WRAP_CONTENT);
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = amoled(a) ? 0.62f : 0.5f;
+            lp.dimAmount = blur ? (amoled(a) ? 0.36f : 0.28f) : (amoled(a) ? 0.62f : 0.5f);
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            if (blur) Glass.blurBehind(w, Glass.blurPx(a));   // the page and the video behind go frosted
             if (!Prefs.animationsOff(a)) {
                 box.setAlpha(0f);
-                box.setScaleX(0.96f);
-                box.setScaleY(0.96f);
-                box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(easeOut()).start();
+                box.setScaleX(glass ? 0.9f : 0.96f);
+                box.setScaleY(glass ? 0.9f : 0.96f);
+                // glass: rises a little past its size, then settles (spring ζ 0.6)
+                box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(glass ? 460 : 200)
+                        .setInterpolator(glass ? new Glass.Spring(0.6f) : easeOut()).start();
             }
         }
         d.show();
@@ -809,7 +879,7 @@ public final class Ui {
         b.setAllCaps(false);
         b.setTextColor(TEXT);
         style(b, LABEL_L);
-        b.setBackground(round(chipBg(c), dp(c, 12)));
+        b.setBackground(Glass.control(c, chipBg(c), dp(c, 12), true));
         b.setMinHeight(dp(c, 48));
         b.setMinimumHeight(dp(c, 48));
         b.setMaxLines(2);
@@ -881,6 +951,16 @@ public final class Ui {
     public static void styleSwitch(android.widget.Switch sw) {
         try {
             Context c = sw.getContext();
+            if (Glass.on(c)) {
+                // v1.34: frosted / red glass track, knob that swells into a clear lens while it crosses
+                sw.setThumbTintList(null);
+                sw.setTrackTintList(null);
+                sw.setTrackDrawable(new Glass.Track(c));
+                sw.setThumbDrawable(new Glass.Knob(c, false));
+                sw.setSwitchMinWidth(dp(c, 52));
+                sw.setShowText(false);
+                return;
+            }
             int acc = accent(c);
             android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
             GradientDrawable on = round(acc, dp(c, 16));

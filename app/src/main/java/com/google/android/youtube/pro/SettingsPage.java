@@ -101,7 +101,7 @@ public class SettingsPage {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(dp(16), 0, dp(16), 0);
-        l.setBackground(Ui.round(Ui.surface(a), dp(26)));
+        l.setBackground(Glass.card(a, Ui.surface(a), dp(26)));
         l.setClipToOutline(true);
         android.widget.ImageView iv = new android.widget.ImageView(a);
         iv.setImageResource(R.drawable.ic_search);
@@ -321,7 +321,7 @@ public class SettingsPage {
             in.setHint("例如：字幕、续播、屏蔽、画质");
             in.setHintTextColor(Ui.HINT);
             in.setTextColor(Ui.TEXT);
-            in.setBackground(Ui.round(Ui.surface(a), dp(26)));
+            in.setBackground(Glass.card(a, Ui.surface(a), dp(26)));
             in.setMinHeight(dp(52));
             in.setPadding(dp(20), dp(12), dp(20), dp(12));
             in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -571,6 +571,7 @@ public class SettingsPage {
         page("外观与交互", box -> {
             LinearLayout c = card(box, "主题与手感");
             c.addView(toggle("纯黑主题（AMOLED）", "深色模式下网页和 App 的背景都是纯黑，更省电、夜里不刺眼（默认开）", Prefs.AMOLED));
+            c.addView(dyn("界面效果", this::glassLabel, v -> pickGlass()));   // v1.34 liquid glass / simple
             // accent (463): only offered while a colour other than the brand red is still set
             if (!accentIsDefault()) c.addView(accentRow());
             c.addView(fontRow());   // two font switches became one choice (455)
@@ -578,6 +579,23 @@ public class SettingsPage {
             LinearLayout l = card(box, "列表");
             l.addView(dyn("列表样式", this::listStyleLabel, v -> pickListStyle()));       // compact / uniform cards / dim thumbnails (476)
             l.addView(dyn("滑动流畅度", this::perfLabel, v -> pickPerf()));               // list rendering + off-screen pre-raster (476)
+        });
+    }
+
+    /** v1.34: what the 界面效果 row says; a switched-on glass that is held back says why. */
+    private String glassLabel() {
+        if (!Prefs.on(a, Prefs.GLASS_UI)) return "简洁";
+        if (Prefs.animationsOff(a)) return "液态玻璃（系统已关闭动画，暂用简洁）";
+        if (Prefs.powerSaving(a)) return "液态玻璃（省电模式中，暂用简洁）";
+        return "液态玻璃";
+    }
+
+    /** 液态玻璃: translucent glass, blur behind sheets, lens and spring motion. 简洁: the flat v1.33 look. */
+    private void pickGlass() {
+        Ui.choiceSheet(a, "界面效果", new String[]{"液态玻璃（默认）", "简洁"}, null, Prefs.on(a, Prefs.GLASS_UI) ? 0 : 1, which -> {
+            Prefs.put(a, Prefs.GLASS_UI, which == 0);
+            applied();
+            toastShort(which == 0 ? "已换成液态玻璃，新打开的界面生效" : "已换成简洁，新打开的界面生效");
         });
     }
 
@@ -853,7 +871,7 @@ public class SettingsPage {
         if (title != null) parent.addView(Ui.title(a, title));
         LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.round(Ui.surface(a), dp(Ui.CARD_RADIUS_DP)));
+        c.setBackground(Glass.card(a, Ui.surface(a), dp(Ui.CARD_RADIUS_DP)));   // v1.34: static sheen + lit rim, no live effect while scrolling
         c.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(dp(16), dp(title == null ? 16 : 0), dp(16), dp(4));
@@ -917,7 +935,7 @@ public class SettingsPage {
             iv.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.TEXT));
             iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
             iv.setPadding(dp(8), dp(8), dp(8), dp(8));
-            iv.setBackground(Ui.round(Ui.chipBg(a), dp(12)));
+            iv.setBackground(Glass.card(a, Ui.chipBg(a), dp(12)));
             iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(40), dp(40));
             ip.rightMargin = dp(16);

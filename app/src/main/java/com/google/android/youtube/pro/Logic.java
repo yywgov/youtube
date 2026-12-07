@@ -216,4 +216,18 @@ public final class Logic {
     public static boolean isServerLoadError(int status) {
         return status == 429 || status == 500 || status == 502 || status == 503 || status == 504;
     }
+
+    /**
+     * Under-damped spring (v1.34 glass motion), normalised so it has settled (≤ 0.2 %) at t = 1:
+     * x(t) = 1 − e^(−ζωt)(cos ωd·t + ζω/ωd · sin ωd·t), ω = ln 500 / ζ. Damping is clamped to 0.2–0.95.
+     * The page script samples the same curve for its CSS linear() easing.
+     */
+    public static float spring(float damping, float t) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        double z = Math.max(0.2, Math.min(0.95, damping));
+        double w = Math.log(500) / z, wd = w * Math.sqrt(1 - z * z);
+        double e = Math.exp(-z * w * t);
+        return (float) (1 - e * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)));
+    }
 }

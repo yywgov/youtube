@@ -326,7 +326,7 @@ public final class Updater {
         LinearLayout b = new LinearLayout(a);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
-        b.setBackground(Ui.round(Ui.chipBg(a), dp(a, 8)));
+        b.setBackground(Glass.control(a, Ui.chipBg(a), dp(a, 10), false));
         b.addView(Ui.text(a, caption, Ui.CAPTION, Ui.TEXT_2));
         TextView v = Ui.text(a, value, Ui.LABEL_M, Ui.TEXT);
         Ui.tnum(v);

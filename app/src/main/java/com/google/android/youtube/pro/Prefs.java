@@ -76,6 +76,7 @@ public final class Prefs {
     public static final String REMOTE_RULES = "remoteRules";         // (73)
     public static final String UPDATE_MIRROR = "updateMirror";       // (87) removed in v1.15: GitHub only; key kept, never read
     public static final String AMOLED = "amoled";                    // (91)
+    public static final String GLASS_UI = "glassUi";                 // v1.34 interface effect: liquid glass (on) / simple (off)
     public static final String FONT_FOLLOW = "fontFollow";           // (93)
     public static final String COMPACT = "compact";                  // (108)
     public static final String CARD_STYLE = "cardStyle";             // (106/107/111)
@@ -303,6 +304,14 @@ public final class Prefs {
         return "一维视频";
     }
 
+    /**
+     * Liquid glass in effect (v1.34): the switch (on by default) and neither "remove animations" nor
+     * battery saver on; either of those drops native views and the page to the simple look.
+     */
+    public static boolean glassOn(Context c) {
+        return on(c, GLASS_UI) && !animationsOff(c) && !powerSaving(c);
+    }
+
     /** Battery saver currently on (147). */
     public static boolean powerSaving(Context c) {
         try {
@@ -347,6 +356,7 @@ public final class Prefs {
             o.put("refreshCount", on(c, REFRESH_COUNT));
             o.put("hideSearchExtras", on(c, HIDE_SEARCH_EXTRAS));
             o.put("amoled", on(c, AMOLED));
+            o.put("glass", glassOn(c));   // v1.34: effective (switch on, animations on, no battery saver)
             o.put("compact", on(c, COMPACT));
             o.put("cardStyle", on(c, CARD_STYLE));
             o.put("dimThumbs", on(c, DIM_THUMBS));

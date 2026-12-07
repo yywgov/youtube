@@ -155,6 +155,18 @@
     return new RegExp(src, 'i');
   }
 
+  /**
+   * Spring easing for CSS linear() (v1.34), sampled from the same under-damped spring as the native
+   * Glass.Spring: x(t) = 1 − e^(−ζωt)(cos ωd·t + ζω/ωd · sin ωd·t), settled at t = 1.
+   */
+  function springLinear(z, n) {
+    var w = Math.log(500) / z, wd = w * Math.sqrt(1 - z * z), pts = [];
+    for (var i = 0; i <= n; i++) {
+      var t = i / n, x = t >= 1 ? 1 : 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+      pts.push(Math.round(x * 1000) / 1000);
+    }
+    return 'linear(' + pts.join(',') + ')';
+  }
   function sheet() {
     var out = [];
     function rule(list, body) {
@@ -270,6 +282,61 @@
       under('data-ytl-lowmotion', own, ':active') + '{transform:none}');
     // scroll containment (NewPipe/M3 sheets): comment & engagement sheets don't chain scroll into the feed behind
     out.push('ytm-engagement-panel,.engagement-panel-content,ytm-comments-sheet-view,.bottom-sheet-content{overscroll-behavior-y:contain}');
+    // ---- liquid glass (v1.34): html[data-ytl-glass] (Java sends it off with the 简洁 setting, "remove
+    // animations" or battery saver). Frosted bars, glass player buttons, sheets and our toast: backdrop blur +
+    // saturate, a translucent gradient, a lit 1px rim and an inner highlight; spring transitions on press.
+    // The video picture itself is never filtered; only small controls sit over it.
+    var G = 'html[data-ytl-glass]', GG = 'html[data-ytl-glass][data-ytl-glass][data-ytl-glass]';   // GG outranks the pure-black rules
+    out.push(':root{--ytl-g-bar:rgba(15,15,15,.64);--ytl-g-bg:rgba(24,24,26,.62);--ytl-g-rim:rgba(255,255,255,.14);--ytl-g-rim-top:rgba(255,255,255,.3);' +
+      '--ytl-g-hi:rgba(255,255,255,.14);--ytl-g-lo:rgba(255,255,255,.04);--ytl-g-fx:saturate(180%) blur(18px);--ytl-g-shadow:0 10px 30px rgba(0,0,0,.45);' +
+      '--ytl-g-player:rgba(18,18,18,.32);--ytl-g-text:#f1f1f1;--ytl-spring:cubic-bezier(.34,1.36,.64,1)}');
+    out.push('@supports (transition-timing-function:linear(0,1)){:root{--ytl-spring:' + springLinear(0.55, 24) + '}}');
+    out.push('html[data-ytl-amoled][data-ytl-dark]{--ytl-g-bar:rgba(0,0,0,.62);--ytl-g-bg:rgba(12,12,12,.64)}');
+    out.push('html:not([dark]):not([data-ytl-dark]){--ytl-g-bar:rgba(255,255,255,.72);--ytl-g-bg:rgba(255,255,255,.7);--ytl-g-rim:rgba(0,0,0,.09);' +
+      '--ytl-g-rim-top:rgba(255,255,255,.95);--ytl-g-hi:rgba(255,255,255,.7);--ytl-g-lo:rgba(255,255,255,.35);--ytl-g-shadow:0 10px 28px rgba(0,0,0,.16);--ytl-g-text:#0f0f0f}');
+    var fx = '-webkit-backdrop-filter:var(--ytl-g-fx);backdrop-filter:var(--ytl-g-fx)';
+    // top bar and bottom navigation: frosted, a hairline where they meet the page
+    out.push(GG + ' .mobile-topbar-header,' + GG + ' ytm-mobile-topbar-renderer .mobile-topbar-header{background:var(--ytl-g-bar)!important;' +
+      'background-color:var(--ytl-g-bar)!important;' + fx + ';box-shadow:inset 0 -1px 0 var(--ytl-g-rim)}');
+    out.push(GG + ' ytm-mobile-topbar-renderer,' + GG + ' .mobile-topbar-header-background{background:transparent!important;background-color:transparent!important}');
+    out.push(GG + ' ytm-pivot-bar-renderer{background:var(--ytl-g-bar)!important;background-color:var(--ytl-g-bar)!important;' + fx + ';box-shadow:inset 0 1px 0 var(--ytl-g-rim)}');
+    out.push(G + ' ytm-pivot-bar-item-renderer{position:relative;z-index:1}');
+    // the selected tab is one glass lens that travels on a spring and swells a little on the way (set by placeLens)
+    out.push('#ytl-lens{position:absolute;left:0;top:5px;bottom:5px;width:64px;border-radius:999px;pointer-events:none;z-index:0;opacity:0;' +
+      'background:linear-gradient(180deg,var(--ytl-g-hi),var(--ytl-g-lo));box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim),0 4px 14px rgba(0,0,0,.22);' +
+      'transition:transform .56s var(--ytl-spring),scale .3s cubic-bezier(.23,1,.32,1),opacity .2s;will-change:transform}' +
+      '#ytl-lens[data-ytl-moving]{scale:1.1 1.14}html:not([data-ytl-glass]) #ytl-lens{display:none}');
+    // player overlay: round glass buttons (prev / play / next, top and bottom icon buttons); the picture stays untouched.
+    // `scale` (not transform) so YouTube's own positioning transforms are kept.
+    var pb = ['.player-controls-middle .player-control-play-pause-icon', '.player-middle-controls-prev-next-button',
+      '.player-controls-middle .icon-button', '.player-controls-top .icon-button', '.player-controls-bottom .icon-button'];
+    out.push(pb.map(function (x) { return GG + ' ' + x; }).join(',') + '{border-radius:999px!important;' +
+      'background:radial-gradient(circle at var(--ytl-hx,50%) var(--ytl-hy,22%),rgba(255,255,255,.2),rgba(255,255,255,0) 62%),var(--ytl-g-player)!important;' +
+      '-webkit-backdrop-filter:saturate(160%) blur(12px);backdrop-filter:saturate(160%) blur(12px);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.26);' +
+      'transition:scale .52s var(--ytl-spring);-webkit-tap-highlight-color:transparent}' +
+      pb.map(function (x) { return GG + ' ' + x + ':active'; }).join(',') + '{scale:.92;transition-duration:.1s}');
+    // YouTube's own menus / bottom sheets: the panel turns to glass, its inner wrappers stop painting over it
+    out.push(GG + ' .yt-spec-bottom-sheet-layout{background:var(--ytl-g-bg)!important;background-color:var(--ytl-g-bg)!important;' + fx + ';' +
+      'box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim),var(--ytl-g-shadow)!important}' +
+      GG + ' .yt-spec-bottom-sheet-layout__bottom-sheet-renderer-container,' + GG + ' .yt-spec-bottom-sheet-layout__bottom-sheet-layout-header-wrapper,' +
+      GG + ' .yt-spec-bottom-sheet-layout__bottom-sheet-layout-content-wrapper{background:transparent!important;background-color:transparent!important}');
+    // our own controls: glass toast, chips, top-bar buttons and the empty-feed note
+    out.push(G + ' #ytl-sb{background:var(--ytl-g-bg);color:var(--ytl-g-text);' + fx + ';border:0;border-radius:16px;' +
+      'box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim),var(--ytl-g-shadow);' +
+      'transition:transform .5s var(--ytl-spring),opacity .22s cubic-bezier(.23,1,.32,1)}' +
+      '@starting-style{' + G + ' #ytl-sb{transform:translateY(16px) scale(.9);opacity:0}}' +
+      'html[data-ytl-glass]:not([dark]):not([data-ytl-dark]) #ytl-sb button{color:var(--ytl-accent)}');
+    out.push(G + ' #ytl-chips a:not([aria-current]){background:linear-gradient(180deg,var(--ytl-g-hi),var(--ytl-g-lo));box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim)}' +
+      G + ' #ytl-chips a[aria-current]{background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0) 60%),var(--ytl-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 12px rgba(200,16,46,.3)}');
+    out.push(G + ' #ytl-empty{background:linear-gradient(180deg,var(--ytl-g-hi),var(--ytl-g-lo));box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim);border-radius:16px}');
+    out.push(G + ' #ytl-gear,' + G + ' #ytl-tools{border-radius:999px}' +
+      G + ' #ytl-gear:active,' + G + ' #ytl-tools:active{background:radial-gradient(circle at var(--ytl-hx,50%) var(--ytl-hy,40%),var(--ytl-g-hi),var(--ytl-g-lo) 70%);' +
+      'box-shadow:inset 0 1px 0 var(--ytl-g-rim-top),inset 0 0 0 1px var(--ytl-g-rim)}');
+    // press: sinks to .94 at once, springs back past its size and settles (no dimming: the glass lights up instead)
+    var ownG = own.map(function (x) { return G + ' ' + x; });
+    out.push(ownG.join(',') + '{transition:transform .52s var(--ytl-spring),background-color .16s}' +
+      ownG.map(function (x) { return x + ':active'; }).join(',') + '{opacity:1;transform:scale(.94);transition-duration:.1s}');
     return out.join('\n');
   }
   var CSS = sheet();

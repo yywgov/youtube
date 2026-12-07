@@ -54,7 +54,9 @@
     // v1.28
     lineIcon: lineIcon,
     // v1.29
-    markNew: markNew, loginLostCheck: loginLostCheck
+    markNew: markNew, loginLostCheck: loginLostCheck,
+    // v1.34
+    placeLens: placeLens, pivotIndex: pivotIndex, springLinear: springLinear, glassDown: glassDown
   };
 
   // first frame (v1.15): the stylesheet and the page attributes go in at document start, so hidden parts

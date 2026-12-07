@@ -204,7 +204,9 @@ const ADDED = {
   bool: ['wifiSaver', 'idleGuard', 'skipWatchedNext', 'fontLarge', 'orientRemember',
     // batch 6 (v1.8.0)
     'hideWatchedRelated', 'hideSearchMix', 'lightRefresh', 'sleepPauseHold', 'sleepModeBlack', 'listEndNext', 'sleepStrict',
-    'preRaster', 'landscapeLayout'],
+    'preRaster', 'landscapeLayout',
+    // v1.34
+    'glassUi'],
   int: ['nightStart', 'nightEnd', 'orientLock', 'extendMin'],
   str: []
 };

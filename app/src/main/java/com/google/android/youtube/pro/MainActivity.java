@@ -1025,8 +1025,19 @@ public class MainActivity extends Activity {
     private final java.util.ArrayDeque<String> snackQueue = new java.util.ArrayDeque<>();
     private boolean snackHasAction = false;
 
+    /** v1.34: glass bar (translucent, lit rim) or the flat one; follows the 界面效果 switch at each show. */
+    private boolean snackGlass;
+    private android.graphics.drawable.Drawable snackBg() {
+        snackGlass = Glass.on(this);
+        if (snackGlass) return new Glass.Surface(this, Ui.SNACK, Ui.GLASS_ALPHA_SNACK, dp(16), false, false);
+        android.graphics.drawable.GradientDrawable sbg = Ui.round(Ui.SNACK, dp(12));
+        sbg.setStroke(Math.max(1, dp(1)), Ui.HAIRLINE);
+        return sbg;
+    }
+
     private void showSnack(String text, String action, final Runnable onAction, long ms) {
         if (snack == null) return;
+        if (snackGlass != Glass.on(this)) snack.setBackground(snackBg());
         if (action == null && snackShowing() && snackHasAction) {
             if (snackQueue.size() < 3 && !snackQueue.contains(text)) snackQueue.addLast(text);
             return;
@@ -1044,8 +1055,19 @@ public class MainActivity extends Activity {
         snack.setPaddingRelative(dp(16), dp(2), snackClose != null && snackClose.getVisibility() == View.VISIBLE ? dp(4) : (action != null ? dp(8) : dp(16)), dp(2));
         snack.setVisibility(View.VISIBLE);
         snack.setAlpha(0f);
-        snack.setTranslationY(dp(8));
-        snack.animate().alpha(1f).translationY(0f).setDuration(Ui.anim(this, 220)).setInterpolator(Ui.easeOut()).start();
+        if (snackGlass) {
+            // glass toast: pops up out of the page a little small and springs to size (ζ 0.6)
+            snack.setTranslationY(dp(16));
+            snack.setScaleX(0.9f);
+            snack.setScaleY(0.9f);
+            snack.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(Ui.anim(this, 480))
+                    .setInterpolator(new Glass.Spring(0.6f)).start();
+        } else {
+            snack.setScaleX(1f);
+            snack.setScaleY(1f);
+            snack.setTranslationY(dp(8));
+            snack.animate().alpha(1f).translationY(0f).setDuration(Ui.anim(this, 220)).setInterpolator(Ui.easeOut()).start();
+        }
         snack.announceForAccessibility(text);   // (375)
         MAIN.removeCallbacks(hideSnackRun);
         MAIN.postDelayed(hideSnackRun, ms);
@@ -1179,7 +1201,7 @@ public class MainActivity extends Activity {
             pill.setOrientation(LinearLayout.HORIZONTAL);
             pill.setGravity(android.view.Gravity.CENTER_VERTICAL);
             pill.setPadding(dp(12), dp(8), dp(14), dp(8));
-            pill.setBackground(Ui.round(Ui.OVERLAY_PILL, dp(18)));
+            pill.setBackground(Glass.tinted(this, Glass.on(this) ? Ui.GLASS_PILL : Ui.OVERLAY_PILL, Ui.GLASS_PILL >>> 24, dp(18), false));
             // v1.26: line lock icon inside the bright-red hold ring
             final Ui.Ring ring = new Ui.Ring(this, Ui.ACCENT_INK);
             FrameLayout ringBox = new FrameLayout(this);
@@ -1333,9 +1355,7 @@ public class MainActivity extends Activity {
             // v1.26: #2A2A2A, 12 dp corners, 1 dp hairline, shadow (it floats over any picture)
             sb.setPadding(dp(16), dp(2), dp(4), dp(2));
             sb.setMinimumHeight(dp(52));
-            android.graphics.drawable.GradientDrawable sbg = Ui.round(Ui.SNACK, dp(12));
-            sbg.setStroke(Math.max(1, dp(1)), Ui.HAIRLINE);
-            sb.setBackground(sbg);
+            sb.setBackground(snackBg());
             sb.setElevation(dp(8));
             snackText = Ui.text(this, "", Ui.BODY_M, Ui.TEXT);
             snackText.setMaxLines(2);
@@ -1567,7 +1587,8 @@ public class MainActivity extends Activity {
         try {
             android.widget.ImageButton b = new android.widget.ImageButton(this);
             b.setImageResource(R.drawable.ic_tune_white);
-            b.setBackground(Ui.round(Ui.OVERLAY_PILL, dp(20)));
+            b.setBackground(Glass.tinted(this, Glass.on(this) ? Ui.GLASS_PILL : Ui.OVERLAY_PILL, Ui.GLASS_PILL >>> 24, dp(20), true));
+            Ui.pressScale(b);
             b.setContentDescription("播放工具");
             b.setOnClickListener(v -> { MAIN.removeCallbacks(hideFsTools); openTools(); });
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(40), dp(40), android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);

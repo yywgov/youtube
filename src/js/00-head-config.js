@@ -79,7 +79,9 @@
     hideWatchedRelated: false, // related videos under the player also hide watched ones (327)
     hideSearchMix: false,   // search results: no auto-generated mixes (333)
     lightRefresh: false,    // refresh keeps the service worker / static caches (316, experimental)
-    listEndNext: false      // a playlist played to its end goes on with a recommendation (313)
+    listEndNext: false,     // a playlist played to its end goes on with a recommendation (313)
+    // v1.34
+    glass: true             // liquid glass look for our controls, bars and the player overlay – set by Java (off: simple)
     // removed in v1.10 (personal-use trim, 454): landscape (387); in v1.15 the whole sleep timer,
     // the background low quality, backups and "prefer the original audio" as a switch (always on)
   };

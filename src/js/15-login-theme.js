@@ -221,3 +221,96 @@
     (document.head || document.documentElement).appendChild(st);
   });
 
+
+  /* ---------- 15b. liquid glass (v1.34) ----------
+   * The look is CSS (html[data-ytl-glass]); script only does two small things CSS can't:
+   *  - the bottom-navigation lens: one element that travels to the selected tab (layout is read only
+   *    when the selection, the tab count or the width changed; nothing runs while it rests)
+   *  - the highlight that follows the finger on glass buttons (CSS variables, one rAF per frame and
+   *    only while a finger is down on one of them; a scroll cancels the pointer and stops it). */
+  var GLASS_FX = '#ytl-gear,#ytl-tools,#ytl-sb button,#ytl-chips a,#ytl-empty button,ytm-pivot-bar-item-renderer,' +
+    '.player-controls-middle .player-control-play-pause-icon,.player-middle-controls-prev-next-button,' +
+    '.player-controls-middle .icon-button,.player-controls-top .icon-button,.player-controls-bottom .icon-button';
+  var PIVOT_PAGE = { home: '.pivot-w2w,.pivot-home', subs: '.pivot-subs', library: '.pivot-library,.pivot-you', history: '.pivot-library,.pivot-you' };
+  var glassEl = null, glassRaf = 0, glassX = 0, glassY = 0, lensFor = '', lensT = 0;
+  function glassPaint() {
+    glassRaf = 0;
+    if (!glassEl) return;
+    var r = glassEl.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    glassEl.style.setProperty('--ytl-hx', Math.round(Math.max(0, Math.min(1, (glassX - r.left) / r.width)) * 100) + '%');
+    glassEl.style.setProperty('--ytl-hy', Math.round(Math.max(0, Math.min(1, (glassY - r.top) / r.height)) * 100) + '%');
+  }
+  function glassPoint(e) {
+    glassX = e.clientX; glassY = e.clientY;
+    if (!glassRaf) glassRaf = requestAnimationFrame(glassPaint);
+  }
+  function glassDown(e) {
+    glassEl = null;
+    if (!cfg.glass) return;
+    var t = e.target;
+    var el = t && t.closest ? t.closest(GLASS_FX) : null;
+    if (!el) return;
+    glassEl = el;
+    glassPoint(e);
+    var bar = el.tagName === 'YTM-PIVOT-BAR-ITEM-RENDERER' ? el.parentElement : null;
+    if (bar) placeLens(true, el);   // the lens leaves for the tapped tab at once; the page follows
+  }
+  /** Index of the selected bottom tab: aria-selected first, the page type as a fallback; -1 = none. */
+  function pivotIndex(items) {
+    var i;
+    for (i = 0; i < items.length; i++) if (items[i].querySelector('[aria-selected="true"]')) return i;
+    var sel = PIVOT_PAGE[pageType()];
+    if (!sel) return -1;
+    for (i = 0; i < items.length; i++) if (items[i].querySelector(sel)) return i;
+    return -1;
+  }
+  var placeLens = guard('lens', function (force, tapped) {
+    var bar = document.querySelector('ytm-pivot-bar-renderer');
+    var lens = document.getElementById('ytl-lens');
+    if (!cfg.glass || !bar) {
+      if (lens && lens.parentNode && !cfg.glass) lens.parentNode.removeChild(lens);
+      lensFor = '';
+      return;
+    }
+    var items = bar.querySelectorAll('ytm-pivot-bar-item-renderer');
+    var idx = -1;
+    if (tapped) { for (var i = 0; i < items.length; i++) if (items[i] === tapped) idx = i; }
+    if (idx < 0) idx = pivotIndex(items);
+    var key = idx + '|' + items.length + '|' + window.innerWidth;
+    if (!force && key === lensFor && lens && lens.parentNode === bar) return;
+    lensFor = key;
+    if (getComputedStyle(bar).position === 'static') return;   // no box to place it in: leave the bar alone
+    if (!lens) {
+      lens = document.createElement('div');
+      lens.id = 'ytl-lens';
+      lens.setAttribute('aria-hidden', 'true');
+    }
+    if (lens.parentNode !== bar) bar.insertBefore(lens, bar.firstChild);
+    if (idx < 0) { lens.style.opacity = '0'; return; }
+    var br = bar.getBoundingClientRect(), r = items[idx].getBoundingClientRect();
+    if (!r.width) return;
+    var w = Math.round(Math.min(r.width - 8, 96)), x = Math.round(r.left - br.left + (r.width - w) / 2);
+    var first = !lens.style.width || lens.style.opacity !== '1';
+    lens.style.width = w + 'px';
+    if (first) {   // first placement (or back from hidden): no travel from the left edge
+      lens.style.transition = 'none';
+      lens.style.transform = 'translateX(' + x + 'px)';
+      void lens.offsetWidth;
+      lens.style.transition = '';
+      lens.style.opacity = '1';
+      return;
+    }
+    if (lens.style.transform === 'translateX(' + x + 'px)') return;
+    lens.style.transform = 'translateX(' + x + 'px)';
+    if (!cfg.lowMotion) {
+      lens.setAttribute('data-ytl-moving', '');
+      clearTimeout(lensT);
+      lensT = setTimeout(function () { lens.removeAttribute('data-ytl-moving'); }, 240);
+    }
+  });
+  document.addEventListener('pointerdown', glassDown, { passive: true, capture: true });
+  document.addEventListener('pointermove', function (e) { if (glassEl) glassPoint(e); }, { passive: true, capture: true });
+  document.addEventListener('pointerup', function () { glassEl = null; }, { passive: true, capture: true });
+  document.addEventListener('pointercancel', function () { glassEl = null; }, { passive: true, capture: true });
+  window.addEventListener('resize', function () { lensFor = ''; }, { passive: true });

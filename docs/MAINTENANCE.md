@@ -65,3 +65,9 @@
 - 动效：只动 transform/opacity，曲线 `Ui.easeOut()/drawer()`，时长常量在 Ui；`Prefs.animationsOff()` 时全部为 0。信息流和滚动不加动画。
 - v1.28：弹层退出动画期间吞掉触摸（双击只执行一次），`Ui.dismissAll` 在 Activity 销毁时关闭弹层，旋转后弹层宽度跟随（`Logic.sheetWidthPx`）；播放工具不会叠开两个；更新同一时间只下载一个；播放唤醒锁每 30 分钟续期（`Logic.wakeRenewMs`）。诊断页三个「复制…记录」并为「复制完整日志」。注入 CSS 里自有控件的按压/减少动效/省电规则由一张列表生成（`own`），不要再手写重复规则；SVG 线性图标统一用 `lineIcon()`（02-helpers）。
 - v1.29：刷新后首页「新视频」红点（`markNew`，与最近 3 次刷新首屏比较，跟随「下拉刷新」里的刷新提示开关，无新 key；localStorage 仍是 ytl_home_hist）；登录自己掉了时一条提示条（JS `loginLostCheck` + localStorage `ytl_was_in`，桥方法 `loginLost`；打开过 /logout 或 Google Logout 页 10 分钟内不提示，`Logic.isSignOutUrl`）。
+
+## 液态玻璃（v1.34）
+- 开关：设置 → 外观与交互 →「界面效果：液态玻璃 / 简洁」，key `glassUi`（布尔，默认开，新增 key 已登记 PrefsModel 与契约测试）。实际生效 = `Prefs.glassOn()`：开关开 且 系统没关动画 且 不在省电模式；否则原生和网页都退回 v1.33 的简洁样式。jsConfig 里 `glass` 是生效值，页面据此设 `html[data-ytl-glass]`。
+- 原生 `Glass.java`：`Surface`（半透明渐变本体 + 顶部内高光 + 上亮下暗 1px 边 + 跟手指的高光点，靠 Drawable.setHotspot）、`Knob`/`Track`（开关旋钮过轨时鼓成透明透镜；滑块拇指按住变宽透镜，`setSplitTrack(false)`）、`LensBar`（倍速分段：选中项是一枚弹簧滑动的透镜，Android 13+ 移动中用 AGSL RuntimeShader 做边缘折射，静止时移除 RenderEffect）、`Spring`（`Logic.spring`，阻尼 0.55–0.7）。颜色 token 仍只在 Ui.java（GLASS_*）。
+- 真模糊：底部弹层和 `Ui.dialog` 在 Android 12+ 且系统允许跨窗口模糊（`WindowManager.isCrossWindowBlurEnabled`，省电时系统会关）时用 `FLAG_BLUR_BEHIND` + `setBlurBehindRadius`（24dp，分 5 步渐变，不逐帧改窗口）；不支持时本体更不透明（模拟）。RenderEffect 只能模糊视图自身内容、读不到背后，所以背景模糊走窗口模糊。设置页卡片、提示条、悬浮小胶囊是静态模拟玻璃（不做实时效果，滚动零开销）。
+- 网页：`01-rules.js` 末尾 glass 段（顶栏、底栏、播放器按钮、YouTube 底部菜单、#ytl-sb/#ytl-chips/#ytl-empty/顶栏按钮），`backdrop-filter: saturate() blur()` 只出现在 `html[data-ytl-glass]` 下（v134 测试会拦），视频本身不加任何滤镜；YouTube 元素按压用 `scale` 属性不覆盖它自己的 transform。底栏透镜 `placeLens`（15-login-theme.js 15b），只在选中项/项数/宽度变化时读一次布局；手指高光 `glassDown`（只在按住玻璃按钮时每帧一次 rAF）。浅色网页有一套浅色玻璃变量。未做 SVG feDisplacementMap 折射（无法在真机确认 WebView 性能）。

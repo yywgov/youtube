@@ -55,6 +55,8 @@ public final class PlayerTools {
     private static final double[] SPEEDS = {0.75, 1.0, 1.25, 1.5, 2.0};
     private TextView rateValue;
     private final List<TextView> segs = new ArrayList<>();
+    /** v1.34 glass: the selected speed is a lens that travels between segments (null when glass is off). */
+    private Glass.LensBar lensBar;
 
     /**
      * v1.26 layout (functions unchanged): two big seek buttons, speed with a five-step segmented
@@ -66,6 +68,7 @@ public final class PlayerTools {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(Ui.sheetTitle(a, "播放工具"));
         segs.clear();
+        lensBar = null;
 
         boolean watch = st.optBoolean("watch", false);
         if (watch) {
@@ -88,10 +91,12 @@ public final class PlayerTools {
             head.addView(rateValue);
             box.addView(head);
 
-            LinearLayout seg = new LinearLayout(a);
+            boolean glass = Glass.on(a);
+            LinearLayout seg = glass ? new Glass.LensBar(a, dp(9)) : new LinearLayout(a);
+            lensBar = glass ? (Glass.LensBar) seg : null;
             seg.setOrientation(LinearLayout.HORIZONTAL);
             seg.setPadding(dp(4), dp(4), dp(4), dp(4));
-            seg.setBackground(Ui.round(Ui.chipBg(a), dp(12)));
+            seg.setBackground(Glass.control(a, Ui.chipBg(a), dp(12), false));
             for (final double r : SPEEDS) {
                 final TextView t = Ui.text(a, fmtShort(r), Ui.LABEL_L, Ui.TEXT);
                 Ui.tnum(t);
@@ -138,13 +143,18 @@ public final class PlayerTools {
     private void showRate(double r) {
         shownRate = r;
         if (rateValue != null) rateValue.setText(fmtRate(r));
-        for (TextView t : segs) {
+        int lensAt = -1;
+        for (int i = 0; i < segs.size(); i++) {
+            TextView t = segs.get(i);
             boolean on = Math.abs((Double) t.getTag() - r) < 0.001;
-            t.setBackground(on ? Ui.round(Ui.accent(a), dp(8)) : null);
+            if (on) lensAt = i;
+            if (lensBar == null) t.setBackground(on ? Ui.round(Ui.accent(a), dp(8)) : null);
             t.setTextColor(on ? Ui.WHITE : Ui.TEXT);
             if (android.os.Build.VERSION.SDK_INT >= 30) t.setStateDescription(on ? "已选中" : "未选中");
             t.setContentDescription(t.getText() + " 倍速");
         }
+        // glass: the lens travels to the speed (hidden when a fine-tuned speed matches no segment)
+        if (lensBar != null) lensBar.select(lensAt, lensBar.selected() >= 0);
     }
 
     /** Single-video loop as a switch row; the repeat icon turns bright red while on. */
@@ -242,6 +252,16 @@ public final class PlayerTools {
 
     /** Background with a ripple on top: surface 3, or the accent tint while presses add up. */
     private void tint(LinearLayout b, boolean adding) {
+        if (Glass.on(a)) {
+            // v1.34: clear glass, red-tinted glass while presses add up; the light follows the finger (no ripple)
+            android.graphics.drawable.Drawable cur = b.getBackground();
+            if (cur instanceof Glass.Surface) {
+                ((Glass.Surface) cur).setBase(adding ? Ui.DEFAULT_ACCENT : Ui.WHITE, adding ? 0x47 : (Ui.GLASS_CONTROL >>> 24));
+            } else {
+                b.setBackground(new Glass.Surface(a, adding ? Ui.DEFAULT_ACCENT : Ui.WHITE, adding ? 0x47 : (Ui.GLASS_CONTROL >>> 24), dp(16), false, true));
+            }
+            return;
+        }
         b.setBackground(Ui.round(adding ? Ui.ACCENT_TINT : Ui.chipBg(a), dp(16)));
         if (b.getForeground() == null) {
             android.util.TypedValue tv = new android.util.TypedValue();
@@ -278,7 +298,14 @@ public final class PlayerTools {
         bar.setProgress(cur - min);
         bar.setContentDescription("播放速度");
         bar.setProgressTintList(Ui.accentList(a));
-        bar.setThumbTintList(Ui.accentList(a));
+        if (Glass.on(a)) {
+            // v1.34: a small white pill at rest that opens into a wide clear lens while held; the track shows through
+            bar.setThumb(new Glass.Knob(a, true));
+            bar.setThumbTintList(null);
+            bar.setSplitTrack(false);
+        } else {
+            bar.setThumbTintList(Ui.accentList(a));
+        }
         final long[] lastSent = {0};
         final Runnable[] sendLater = new Runnable[1];
         final double[] pending = {cur * 0.05};

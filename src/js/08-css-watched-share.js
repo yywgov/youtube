@@ -34,6 +34,7 @@
     setAttr('data-ytl-lowmotion', cfg.lowMotion ? '1' : '');
     setAttr('data-ytl-bigfont', cfg.fontLarge ? '1' : '');
     setAttr('data-ytl-nomix', cfg.hideSearchMix ? '1' : '');            // (333)
+    setAttr('data-ytl-glass', cfg.glass ? '1' : '');                    // v1.34 liquid glass / simple
     var gear = document.getElementById('ytl-gear');
     if (gear && gear.getAttribute('aria-label') !== gearLabel()) gear.setAttribute('aria-label', gearLabel());
     var acc = /^#[0-9a-fA-F]{6}$/.test(cfg.accent || '') ? cfg.accent : '';

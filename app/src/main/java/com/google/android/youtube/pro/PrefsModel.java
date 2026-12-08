@@ -21,7 +21,7 @@ public final class PrefsModel {
     private PrefsModel() {}
 
     /** Settings schema written by this version (state). */
-    public static final int SCHEMA = 3;
+    public static final int SCHEMA = 4;
     public static final String PREFS_SCHEMA = "prefsSchema";
     /** Settings JSON the removed undo of "restore defaults" / import kept (406); deleted by schema 3. */
     public static final String SNAPSHOT = "lastSnapshot";
@@ -67,6 +67,7 @@ public final class PrefsModel {
             case Prefs.HIDE_WATCHED_RELATED: case Prefs.HIDE_SEARCH_MIX: case Prefs.LIGHT_REFRESH:
             case Prefs.SLEEP_HOLD: case Prefs.SLEEP_MODE_BLACK: case Prefs.LIST_END_NEXT: case Prefs.SLEEP_STRICT:
             case Prefs.PRE_RASTER: case Prefs.LANDSCAPE_LAYOUT:
+            case Prefs.GLASS_UI:   // v1.35.1: simple by default (liquid glass made 120 Hz scrolling and playback stutter)
                 return false;
             default: return true;
         }
@@ -116,7 +117,8 @@ public final class PrefsModel {
     /**
      * Step the stored settings up to {@link #SCHEMA}. Idempotent: running it again changes nothing.
      * v2 only records the schema and drops the old pseudo key if it ever got stored; v3 (v1.15) drops the
-     * state the removed features left behind (settings snapshot, sleep timer state, night log, mirror).
+     * state the removed features left behind (settings snapshot, sleep timer state, night log, mirror);
+     * v4 (v1.35.1) resets the 界面效果 choice to the new default, simple.
      * No user setting is renamed, retyped or removed: the keys of removed settings keep their values
      * (never read). Returns true when something was written.
      *
@@ -133,6 +135,12 @@ public final class PrefsModel {
         }
         if (from < 3) {
             for (String k : REMOVED_STATE) if (s.get(k) != null) s.remove(k);
+        }
+        if (from < 4) {
+            // v1.35.1: everyone goes back to the simple look once (glass made the feed and playback stutter on
+            // the user's 120 Hz phone); the stored choice is dropped so the new default (simple) applies.
+            // Picking 液态玻璃 again afterwards sticks (schema 4 never runs twice).
+            if (s.get(Prefs.GLASS_UI) != null) s.remove(Prefs.GLASS_UI);
         }
         s.put(PREFS_SCHEMA, SCHEMA);
         return true;

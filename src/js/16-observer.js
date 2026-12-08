@@ -126,7 +126,6 @@
     else if (document.getElementById('ytl-chips')) ensureChips();
     searchFocus();
     reportTheme(false);
-    placeLens(false);   // v1.34: cheap unless the selected tab, the tab count or the width changed
     if (cfg.amoled) amoledScan();   // new stylesheets only; a count check when nothing changed
     checkLogin();
     loginHint();

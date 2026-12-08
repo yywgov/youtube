@@ -95,7 +95,9 @@ public class PrefsModelTest {
                 Prefs.WIFI_SAVER, Prefs.SKIP_WATCHED_NEXT, Prefs.FONT_LARGE, Prefs.ORIENT_REMEMBER,
                 // batch 6: new behaviour is opt-in
                 Prefs.HIDE_WATCHED_RELATED, Prefs.HIDE_SEARCH_MIX, Prefs.LIGHT_REFRESH, Prefs.SLEEP_HOLD, Prefs.SLEEP_MODE_BLACK,
-                Prefs.LIST_END_NEXT, Prefs.SLEEP_STRICT, Prefs.PRE_RASTER, Prefs.LANDSCAPE_LAYOUT};
+                Prefs.LIST_END_NEXT, Prefs.SLEEP_STRICT, Prefs.PRE_RASTER, Prefs.LANDSCAPE_LAYOUT,
+                // v1.35.1: 界面效果 simple by default (glass stuttered on a 120 Hz phone)
+                Prefs.GLASS_UI};
         java.util.List<String> offL = java.util.Arrays.asList(off);
         for (String k : PrefsModel.BOOL_KEYS) assertEquals(k, !offL.contains(k), PrefsModel.defBool(k));
         assertEquals(30, PrefsModel.defInt(Prefs.SLEEP_DEFAULT));

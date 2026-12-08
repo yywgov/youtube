@@ -21,8 +21,7 @@ public class V134Test {
         assertTrue("less damping, more overshoot", max55 > max70);
     }
 
-    @Test public void glassSettingIsAKnownBoolOnByDefault() {
-        assertTrue(PrefsModel.isBool(Prefs.GLASS_UI));
-        assertTrue(PrefsModel.defBool(Prefs.GLASS_UI));
+    @Test public void glassSettingIsAKnownBool() {
+        assertTrue(PrefsModel.isBool(Prefs.GLASS_UI));   // default: see V1351Test (simple since v1.35.1)
     }
 }

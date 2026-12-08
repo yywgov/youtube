@@ -52,11 +52,11 @@ public class V115Test {
     }
 
     @Test public void schema3DropsOnlyRemovedState() {
-        assertEquals(3, PrefsModel.SCHEMA);
+        assertEquals(4, PrefsModel.SCHEMA);   // v1.35.1: schema 4 resets glassUi
         PrefsModel.MapStore s = v114Store();
         Map<String, Object> before = new HashMap<>(s.map);
         assertTrue(PrefsModel.migrate(s));
-        assertEquals(3, s.get(PrefsModel.PREFS_SCHEMA));
+        assertEquals(PrefsModel.SCHEMA, s.get(PrefsModel.PREFS_SCHEMA));
         for (String k : PrefsModel.REMOVED_STATE) assertNull(k, s.get(k));
         for (Map.Entry<String, Object> e : before.entrySet()) {
             if (java.util.Arrays.asList(PrefsModel.REMOVED_STATE).contains(e.getKey()) || PrefsModel.PREFS_SCHEMA.equals(e.getKey())) continue;
@@ -74,12 +74,12 @@ public class V115Test {
             s.put(PrefsModel.OLD_COMPACT_CHOICE, "compact");
             s.put(PrefsModel.SNAPSHOT, "x");
             assertTrue(PrefsModel.migrate(s));
-            assertEquals(3, s.get(PrefsModel.PREFS_SCHEMA));
+            assertEquals(PrefsModel.SCHEMA, s.get(PrefsModel.PREFS_SCHEMA));
             assertNull(s.get(PrefsModel.SNAPSHOT));
             if (from == null || (Integer) from < 2) assertNull(s.get(PrefsModel.OLD_COMPACT_CHOICE));
         }
         PrefsModel.MapStore newer = new PrefsModel.MapStore();
-        newer.put(PrefsModel.PREFS_SCHEMA, 4);
+        newer.put(PrefsModel.PREFS_SCHEMA, PrefsModel.SCHEMA + 1);
         newer.put(PrefsModel.SNAPSHOT, "kept by a newer version");
         assertFalse(PrefsModel.migrate(newer));
         assertEquals("kept by a newer version", newer.get(PrefsModel.SNAPSHOT));

@@ -590,9 +590,9 @@ public class SettingsPage {
         return "液态玻璃";
     }
 
-    /** 液态玻璃: translucent glass, blur behind sheets, lens and spring motion. 简洁: the flat v1.33 look. */
+    /** 液态玻璃: translucent native glass, blur behind sheets only while one is open; the page never blurs. 简洁 (default since v1.35.1): the flat v1.33 look. */
     private void pickGlass() {
-        Ui.choiceSheet(a, "界面效果", new String[]{"液态玻璃（默认）", "简洁"}, null, Prefs.on(a, Prefs.GLASS_UI) ? 0 : 1, which -> {
+        Ui.choiceSheet(a, "界面效果", new String[]{"液态玻璃", "简洁（默认）"}, null, Prefs.on(a, Prefs.GLASS_UI) ? 0 : 1, which -> {
             Prefs.put(a, Prefs.GLASS_UI, which == 0);
             applied();
             toastShort(which == 0 ? "已换成液态玻璃，新打开的界面生效" : "已换成简洁，新打开的界面生效");

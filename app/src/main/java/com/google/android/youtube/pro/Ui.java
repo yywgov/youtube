@@ -401,6 +401,8 @@ public final class Ui {
         private final Runnable exitFallback = this::reallyDismiss;
         /** v1.34: glass body; blur = the window manager blurs what is behind (Android 12+). */
         private final boolean glass, blur;
+        /** v1.35: the device can stop blurring while the sheet is up; the body then turns denser. */
+        private Object blurWatch;
 
         Sheet(Activity a, View content) {
             super(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
@@ -501,6 +503,7 @@ public final class Ui {
             super.show();
             closing = false;
             OPEN.put(this, Boolean.TRUE);
+            if (blur && blurWatch == null) blurWatch = Glass.watchBlur(getContext(), this::blurChanged);
             if (Prefs.animationsOff(getContext())) { if (blur) Glass.blurBehind(getWindow(), Glass.blurPx(getContext())); return; }
             panel.setVisibility(View.INVISIBLE);
             scrim.setAlpha(0f);
@@ -554,8 +557,20 @@ public final class Ui {
             reallyDismiss();
         }
 
+        /** Blur turned off (or back on) by the device while open: keep the text readable over an unblurred page. */
+        private void blurChanged(Boolean on) {
+            boolean b = on == null || on;
+            Context c = getContext();
+            android.graphics.drawable.Drawable bg = panel.getBackground();
+            if (bg instanceof Glass.Surface) ((Glass.Surface) bg).setBase(sheetBg(c), b ? GLASS_ALPHA_BLUR : GLASS_ALPHA_SIM);
+            scrim.setBackgroundColor(b ? (amoled(c) ? SCRIM_GLASS_BLACK : SCRIM_GLASS_DARK) : (amoled(c) ? SCRIM_BLACK : SCRIM_DARK));
+        }
+
         private void reallyDismiss() {
             panel.removeCallbacks(exitFallback);
+            Glass.cancelBlur(getWindow());
+            Glass.unwatchBlur(getContext(), blurWatch);
+            blurWatch = null;
             if (vt != null) { vt.recycle(); vt = null; }
             OPEN.remove(this);
             try { if (isShowing()) super.dismiss(); } catch (Exception ignored) {}
@@ -835,7 +850,24 @@ public final class Ui {
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-            if (blur) Glass.blurBehind(w, Glass.blurPx(a));   // the page and the video behind go frosted
+            if (blur) {
+                Glass.blurBehind(w, Glass.blurPx(a));   // the page and the video behind go frosted
+                // v1.35: blur switched off by the device while open → denser body; watch ends with the window
+                final Object[] watch = new Object[1];
+                box.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {
+                        if (watch[0] == null) watch[0] = Glass.watchBlur(a, on -> {
+                            android.graphics.drawable.Drawable bg = box.getBackground();
+                            if (bg instanceof Glass.Surface)
+                                ((Glass.Surface) bg).setBase(sheetBg(a), on == null || on ? GLASS_ALPHA_BLUR : GLASS_ALPHA_SIM);
+                        });
+                    }
+                    @Override public void onViewDetachedFromWindow(View v) {
+                        Glass.unwatchBlur(a, watch[0]);
+                        watch[0] = null;
+                    }
+                });
+            }
             if (!Prefs.animationsOff(a)) {
                 box.setAlpha(0f);
                 box.setScaleX(glass ? 0.9f : 0.96f);

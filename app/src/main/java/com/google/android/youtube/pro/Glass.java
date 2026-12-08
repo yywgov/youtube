@@ -71,11 +71,55 @@ public final class Glass {
      */
     public static void rampBlur(final View host, final Window w, final int from, final int to, int ms) {
         if (w == null || host == null || android.os.Build.VERSION.SDK_INT < 31) return;
+        // v1.35: a new ramp (or cancelBlur) voids the steps still queued from the last one, so a sheet
+        // closed while it is still opening never gets its blur turned back up by a late opening step
+        final int gen = cancelBlur(w);
         final int steps = 5;
         for (int i = 1; i <= steps; i++) {
             final int px = Math.round(from + (to - from) * (i / (float) steps));
-            host.postDelayed(() -> blurBehind(w, px), (long) (ms * (i - 1) / (float) steps));
+            host.postDelayed(() -> { if (rampGen(w) == gen) blurBehind(w, px); }, (long) (ms * (i - 1) / (float) steps));
         }
+    }
+
+    private static final java.util.Map<Window, int[]> RAMPS = new java.util.WeakHashMap<>();
+
+    private static int rampGen(Window w) {
+        int[] g = RAMPS.get(w);
+        return g == null ? 0 : g[0];
+    }
+
+    /** Drops the blur steps still queued for this window; returns the new generation. */
+    public static int cancelBlur(Window w) {
+        if (w == null) return 0;
+        int[] g = RAMPS.get(w);
+        if (g == null) { g = new int[1]; RAMPS.put(w, g); }
+        return ++g[0];
+    }
+
+    /**
+     * Android 12+: tells {@code l} (main thread, once at once with the current state) whenever the
+     * device turns cross-window blur on or off while a glass window is up (battery saver, thermal,
+     * developer option). Returns a handle for {@link #unwatchBlur}, or null when there is nothing to watch.
+     */
+    public static Object watchBlur(Context c, java.util.function.Consumer<Boolean> l) {
+        if (c == null || l == null || android.os.Build.VERSION.SDK_INT < 31) return null;
+        try {
+            WindowManager wm = c.getSystemService(WindowManager.class);
+            if (wm == null) return null;
+            wm.addCrossWindowBlurEnabledListener(l);
+            return l;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public static void unwatchBlur(Context c, Object handle) {
+        if (c == null || handle == null || android.os.Build.VERSION.SDK_INT < 31) return;
+        try {
+            WindowManager wm = c.getSystemService(WindowManager.class);
+            if (wm != null) wm.removeCrossWindowBlurEnabledListener((java.util.function.Consumer<Boolean>) handle);
+        } catch (Throwable ignored) {}
     }
 
     /** Blur radius for sheets and dialogs: 24 dp. */
@@ -268,6 +312,8 @@ public final class Glass {
         private boolean checked, pressed, known;
         private ValueAnimator pressAnim, pulseAnim;
         private int alpha = 255;
+        private LinearGradient hiShader;
+        private final Matrix hiM = new Matrix();
 
         public Knob(Context c, boolean slider) {
             this.slider = slider;
@@ -347,7 +393,12 @@ public final class Glass {
                 float in = rimW / 2f;
                 box.inset(in, in);
                 c.drawRoundRect(box, hh - in, hh - in, ring);
-                hi.setShader(new LinearGradient(0, cy - hh, 0, cy, Ui.GLASS_RIM_TOP, 0, Shader.TileMode.CLAMP));
+                // v1.35: one unit gradient scaled into place (no new shader on every frame of the swell)
+                if (hiShader == null) hiShader = new LinearGradient(0, 0, 0, 1, Ui.GLASS_RIM_TOP, 0, Shader.TileMode.CLAMP);
+                hiM.setScale(1f, Math.max(1f, hh));
+                hiM.postTranslate(0, cy - hh);
+                hiShader.setLocalMatrix(hiM);
+                hi.setShader(hiShader);
                 hi.setAlpha(Math.round(255 * Math.min(1f, s) * a));
                 box.set(cx - hw * 0.72f, cy - hh * 0.86f, cx + hw * 0.72f, cy - hh * 0.1f);
                 c.drawRoundRect(box, hh * 0.5f, hh * 0.5f, hi);

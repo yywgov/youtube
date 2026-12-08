@@ -247,7 +247,14 @@ public class MainActivity extends Activity {
         requestHighRefreshRate();
         Updater.onResume(this);
         PlaybackService.retryForeground();   // a refused foreground start gets another try now (291)
+        // v1.35: "remove animations" (and with it glass / simple) changed while we were away: the page
+        // follows now instead of after the next restart (battery saver already has its own receiver)
+        String look = Prefs.glassOn(this) + "|" + Prefs.animationsOff(this);
+        if (lastLook != null && !look.equals(lastLook)) js("ytl.cfg(" + Prefs.jsConfig(this) + ")");
+        lastLook = look;
     }
+
+    private String lastLook;
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {

@@ -50,6 +50,8 @@ public final class Logic {
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("(?m)^\\s*(?:#{1,6}\\s*What's Changed|\\*\\*Full Changelog\\*\\*|Full Changelog:|#{1,6}\\s*New Contributors)").matcher(s);
         if (m.find()) s = s.substring(0, m.start());
+        // v1.35: CI appends the APK's SHA-256 to the release page; the update sheet keeps to the notes
+        s = s.replaceAll("(?m)^\\s*(?:[-*]\\s*)?`?SHA-256\\b.*$", "");
         s = s.replaceAll("(?m)^#{1,6}\\s*", "")
                 .replaceAll("\\*\\*(.+?)\\*\\*", "$1")
                 .replaceAll("(?m)^\\s*[-*]\\s+", "• ")

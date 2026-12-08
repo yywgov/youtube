@@ -190,6 +190,10 @@ jobs:
         run: |
           git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
           git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN PGP/,$d' > release-notes.md
+          # v1.35: the APK's SHA-256 on the release page too (the app's update sheet drops this line)
+          for f in out/*.apk.sha256; do
+            printf '\nSHA-256（%s）：`%s`\n' "$(basename "$f" .sha256)" "$(cat "$f")" >> release-notes.md
+          done
           cat release-notes.md
 
       - name: Create GitHub Release (tags v*)

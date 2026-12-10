@@ -26,9 +26,36 @@
   拦截名单与 `AdBlocker.java` 一致、脚本调用的每个桥方法要么由 `bridge.js` 转发并在 `MainWindow.Handle` 里处理、要么在「Windows 不做」名单里。
 - `tests/js/windows-bridge.test.js`：在 jsdom 里把 `bridge.js` + 共享脚本一起跑，确认脚本在 Windows 桥上正常启动。
 
+## 启动速度（win-v1.0.1 起）
+用户反馈 win-v1.0.0「加载很慢」后做的排查与改动（CI 实测见下表）：
+- **打包**：单文件不再压缩（`EnableCompressionInSingleFile=false`）。压缩包每次启动都要把用到的程序集（CoreLib、PresentationFramework、PresentationCore …几十 MB）在内存里解压后才能开窗口；
+  不压缩时直接从 exe 映射。应用代码和 WebView2 包装库预编译（ReadyToRun）；25 MB 的 Windows SDK 投影不预编译（只给媒体控制用，且在首页之后才加载）。
+  WPF 不支持裁剪（NETSDK1168），所以不裁剪。代价：exe 从约 73 MB 变为约 192 MB。WPF 的原生 DLL 仍需每个版本首次启动时解压一次到 `%TEMP%\.net\YiWei`（单文件 WPF 无法避免），之后复用。
+- **WebView2**：浏览器进程在 `App.OnStartup` 一开始就创建（`WebEnv`），与 WPF 建窗口并行；以前要等窗口 Loaded 之后才开始。用户数据仍在 `%LocalAppData%\YiWei\WebView2`。
+  关闭 SmartScreen 信誉检查（`IsReputationCheckingRequired=false`：程序内只开 YouTube / Google 登录，其它网站都交给默认浏览器）。
+- **首个请求**：PREF cookie（`app=m`）与注入脚本注册并行；需要写 cookie 时写完再读一次确认，保证第一个请求就带上它、直接落在 m.youtube.com（CI 记录的首屏导航链只有一跳 `m.youtube.com/`，没有 302 到 www）。
+- **网络拦截**：本来就只为拦截名单注册 WebResourceRequested 过滤器（没有 `*`），视频流、页面、缩略图不经过程序；回调里只做字符串匹配，无 IO、无锁。未改。
+- **远程规则 / 更新检查 / SponsorBlock**：本来就在首页加载完 8 秒后（或用到时）后台进行，带缓存与超时，不挡首屏。未改。
+- **系统媒体控制（SMTC）+ 任务栏按钮**：改到首页加载完、界面空闲时再初始化（它要加载很大的 WinRT 投影），之前的页面状态会补发。
+- **诊断日志**：写文件改为后台线程排队写，页面消息和启动步骤不再等磁盘。
+- **首屏**：窗口一出来就显示静态的「一维视频 / 正在打开 YouTube…」（无动画），网页在首个页面 DOMContentLoaded 时再显示（最多等 10 秒），不再先看到一块空白。
+- **注入脚本**：与安卓同一份（压缩后约 90 KB），只有一个节流的 MutationObserver，挂在内容根节点，后台时断开；无 backdrop-filter、无持续动画。未改（安卓不受影响）。
+- **启动计时**：每次启动在 `logs\diag.log` 写一行 `[startup]`：进程启动后 main（托管代码开始）/ env（Edge 进程就绪）/ window（窗口首帧）/ webview / navStart / dom / shown / navDone / content（首页最大内容绘制）毫秒数，以及首页之前的导航链。慢的时候看这一行就知道慢在哪一段。
+
+| windows-latest 实测（毫秒，自进程启动） | 窗口首帧 | WebView2 就绪 | 首页 DOM | 首页完成 | 首页主要内容 |
+|---|---|---|---|---|---|
+| win-v1.0.0 方式（压缩、无 R2R），热启动 2 次 | 929 / 968 | 890 / 925 | 1293 / 1287 | 1315 / 1439 | 未测 |
+| win-v1.0.1（不压缩 + R2R），热启动 2 次 | 356 / 376 | 543 / 559 | 949 / 860 | 988 / 901 | 1172 / 1048 |
+| win-v1.0.0 方式，冷启动 | 2682 | 3427 | 4030 | 4504 | 未测 |
+| win-v1.0.1，冷启动 | 1490 | 2289 | 2839 | 2947 | 3290 |
+
+同一份新代码换打包方式（热启动）：压缩 + R2R 首页完成 1269 / 1444；不压缩无 R2R 979 / 1071。主要收益来自不压缩。
+构建机（CI 的 Windows 虚拟机、未登录、美国机房网络）不代表用户电脑：真机上网络（代理）、杀毒软件扫描、磁盘速度都会有影响，以 diag.log 的 `[startup]` 行为准。
+CI 的 `windows/ci/smoke.ps1` 每次构建跑 1 次冷启动 + 2 次热启动，结果作为 notice 显示在公开的 run 页面；main 上还会对比压缩 / 无 R2R 两种打包。
+
 ## 发版与更新（与安卓隔离）
 - Windows 版 tag：`win-vX.Y.Z`（注释 tag，内容即中文更新说明）。版本号来自 tag；main 上的构建为 `X.Y.Z-dev.N`。
-- 工作流 `.github/workflows/windows.yml`（windows-latest）：共享 JS 测试（原版 + 压缩版）→ 0 错 0 警构建 → xUnit → 单文件发布 → 启动冒烟 →
+- 工作流 `.github/workflows/windows.yml`（windows-latest）：共享 JS 测试（原版 + 压缩版）→ 0 错 0 警构建 → xUnit → 单文件发布 → 启动冒烟与启动计时（1 冷 + 2 热）→
   tag 时 `gh release create ... --latest=false`，资产只有 `YiWei-Windows-X.Y.Z.exe` 和 `.exe.sha256`，发布说明末尾写 SHA-256。
 - **安卓更新器读的是 `releases/latest`**（取 tag 去掉 v 当版本、取第一个 .apk 资产）。所以 Windows 发布**永远不标 latest**；工作流发布后会核对
   `releases/latest` 仍是 `v*` 且带 .apk，若不是就自动改回最新的安卓发布并让任务失败。安卓工作流只响应 `v*` tag 并忽略 `windows/**` 的改动；`win-v*` 不会触发安卓构建。

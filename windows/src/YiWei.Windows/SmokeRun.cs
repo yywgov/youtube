@@ -77,11 +77,11 @@ internal sealed class SmokeRun
 
     // the watch page: rectangles of its main parts and the first levels of its tree (to tune desktop.css)
     private const string WatchJs = "(function(){function R(e){if(!e)return null;var r=e.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]}" +
-        "function S(s){return R(document.querySelector(s))}var out=[];function walk(e,d){if(!e||d>4||out.length>70)return;[].forEach.call(e.children,function(c){var r=c.getBoundingClientRect();" +
+        "function S(s){return R(document.querySelector(s))}var out=[];function walk(e,d){if(!e||d>3||out.length>40)return;[].forEach.call(e.children,function(c){var r=c.getBoundingClientRect();" +
         "if(r.width>=120&&r.height>=20&&c.tagName!=='svg'){out.push(d+' '+c.tagName.toLowerCase()+(c.id?'#'+c.id:'')+(typeof c.className==='string'&&c.className?'.'+c.className.trim().split(/\\s+/).slice(0,2).join('.'):'')+' '+R(c).join(','));walk(c,d+1)}})}" +
         "walk(document.querySelector('ytm-app')||document.body,0);var v=document.querySelector('video');" +
         "return JSON.stringify({w:innerWidth,h:innerHeight,path:location.pathname,html:document.documentElement.className.slice(0,160),body:(document.body.className||'').slice(0,120)," +
-        "player:S('#player-container-id'),video:R(v),paused:v?v.paused:null,muted:v?v.muted:null,fs:!!document.fullscreenElement,sw:document.documentElement.scrollWidth,sh:document.documentElement.scrollHeight,tree:out})})()";
+        "player:S('#player-container-id'),size:S('.player-container .player-size'),holder:S('ytm-watch .player-size'),info:S('ytm-slim-video-metadata-section-renderer'),related:S('.related-items-container'),video:R(v),paused:v?v.paused:null,muted:v?v.muted:null,fs:!!document.fullscreenElement,sw:document.documentElement.scrollWidth,sh:document.documentElement.scrollHeight,tree:out})})()";
 
     private async Task<object> Tour(MainWindow w)
     {

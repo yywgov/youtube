@@ -86,6 +86,13 @@
     var el = box || (v && v.parentElement);
     if (el && el.requestFullscreen) el.requestFullscreen().catch(function () {});
   }
+  // fullscreen marks the page so the desktop stylesheet lets the player fill the screen
+  document.addEventListener('fullscreenchange', function () {
+    var h = document.documentElement;
+    if (!h) return;
+    if (document.fullscreenElement) h.setAttribute('data-ytlw-fs', '');
+    else h.removeAttribute('data-ytlw-fs');
+  });
   var keyFor = { ' ': 'play', k: 'play', j: 'back', l: 'fwd', f: 'full', m: 'mute' };
   window.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.isComposing) return;

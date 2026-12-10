@@ -33,12 +33,14 @@ for ($i = 1; $i -le $Runs; $i++) {
     if ($d.Length -gt 300) { $d = $d.Substring(0, 300) }
     Write-Host "::notice title=$Label run $i ($kind) exit $code size $size::timing $t | $d"
     if ($tourRun -and $j.tour) {
-      foreach ($prop in $j.tour.PSObject.Properties) {
-        $v = ($prop.Value | ConvertTo-Json -Compress -Depth 8) -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
-        for ($k = 0; $k -lt $v.Length; $k += 3000) {
-          $part = $v.Substring($k, [Math]::Min(3000, $v.Length - $k))
-          Write-Host "::notice title=$Label tour $($prop.Name) $([int]($k / 3000))::$part"
-        }
+      # GitHub shows at most 10 notices per step: the tour goes out in 4 (3 runs + 4 = 7)
+      $groups = [ordered]@{ 'native+grid' = @('settings', 'rightClick', 'grid', 'gridWide', 'search'); 'watch' = @('watch'); 'watchWide' = @('watchWide'); 'input' = @('keys', 'mouseBack', 'ctrlL') }
+      foreach ($g in $groups.Keys) {
+        $o = [ordered]@{}
+        foreach ($n in $groups[$g]) { if ($j.tour.PSObject.Properties[$n]) { $o[$n] = $j.tour.$n } }
+        $v = ($o | ConvertTo-Json -Compress -Depth 8) -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
+        if ($v.Length -gt 3800) { $v = $v.Substring(0, 3800) }
+        Write-Host "::notice title=$Label tour $g::$v"
       }
     }
   } else {

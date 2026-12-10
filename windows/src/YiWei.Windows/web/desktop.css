@@ -70,7 +70,23 @@ html { scrollbar-color: rgba(128, 128, 128, .55) transparent; }
   ytm-c4-tabbed-header-renderer, ytm-page-header-renderer, .page-header-view-model-wiz { max-width: 2000px; margin-left: auto; margin-right: auto; }
 }
 
-/* ---- 5. hover (mouse only): a quiet highlight, colours only, no motion ---- */
+/* ---- 5. watch page: YouTube's own landscape layout already puts the video and its title on the left and the
+ * related list in a column on the right (256 px under 1280 px, 500 px above). Only its height is capped here:
+ * the video keeps its full width and 16:9, but never pushes the title below the window (a wide, low window or an
+ * ultrawide screen); the player letterboxes inside. Plain box size, nothing on the video itself; off in fullscreen
+ * (the bridge marks html[data-ytlw-fs]). ---- */
+@media (min-width: 931px) and (orientation: landscape) {
+  html:not([data-ytlw-fs]) body:not([faux-fullscreen=true]) ytm-app .player-container:not(:fullscreen) .player-size,
+  html:not([data-ytlw-fs]) body:not([faux-fullscreen=true]) ytm-app ytm-watch .player-size {
+    padding-bottom: 0;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 168px);
+    min-height: 240px;
+  }
+}
+
+/* ---- 6. hover (mouse only): a quiet highlight, colours only, no motion ---- */
 @media (hover: hover) and (pointer: fine) {
   ytm-rich-item-renderer:hover, ytm-video-with-context-renderer:hover, ytm-compact-video-renderer:hover,
   ytm-playlist-video-renderer:hover, ytm-compact-playlist-renderer:hover, ytm-compact-radio-renderer:hover,

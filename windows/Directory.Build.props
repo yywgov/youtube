@@ -1,7 +1,7 @@
 <Project>
   <!-- 一维视频 Windows 版：所有项目共用。警告当错误，CI 要求 0 错 0 警。 -->
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">1.0.1</Version>
+    <Version Condition="'$(Version)' == ''">1.0.2</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

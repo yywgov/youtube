@@ -126,13 +126,17 @@ internal sealed class SmokeRun
         await Step("keys", async () =>
         {
             const string state = "(function(){var v=document.querySelector('video');return JSON.stringify(v?{p:v.paused,m:v.muted,t:Math.round(v.currentTime)}:null)})()";
+            w.FocusPage();
+            await Task.Delay(300);
             var o = new Dictionary<string, object?> { ["start"] = await Js(state) };
             await w.SendKey("m", "KeyM", 77); await Task.Delay(600); o["m"] = await Js(state);
             await w.SendKey("m", "KeyM", 77); await Task.Delay(600);
             await w.SendKey("k", "KeyK", 75); await Task.Delay(1200); o["k"] = await Js(state);
             await w.SendKey("l", "KeyL", 76); await Task.Delay(800); o["l"] = await Js(state);
             await w.SendKey("f", "KeyF", 70); await Task.Delay(1500);
-            o["f"] = new { page = (await Js("JSON.stringify(!!document.fullscreenElement)"))?.ToString(), window = w.PageFullscreen };
+            o["f"] = new { page = (await Js("JSON.stringify(!!document.fullscreenElement)"))?.ToString(), window = w.PageFullscreen,
+                           error = (await Js("JSON.stringify(window.__ytlwFsErr||'')"))?.ToString(), focused = (await Js("JSON.stringify(document.hasFocus())"))?.ToString(),
+                           button = (await Js("JSON.stringify(!!document.querySelector('#player-container-id .fullscreen-icon, #player-container-id button[aria-label*=\\'全屏\\']'))"))?.ToString() };
             await w.SendKey("Escape", "Escape", 27, text: false); await Task.Delay(1500);
             o["esc"] = new { page = (await Js("JSON.stringify(!!document.fullscreenElement)"))?.ToString(), window = w.PageFullscreen };
             return o;

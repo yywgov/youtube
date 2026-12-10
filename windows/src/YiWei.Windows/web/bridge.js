@@ -79,12 +79,21 @@
     var d = isFinite(v.duration) ? v.duration : Infinity;
     v.currentTime = Math.max(0, Math.min(d, (v.currentTime || 0) + s));
   }
+  // YouTube's own fullscreen button, the fallback when the page refuses a direct request
+  var FS_BUTTON = '.fullscreen-icon, button[aria-label*="全屏"], button[aria-label*="ull screen" i], .ytp-fullscreen-button';
   function toggleFullscreen() {
     if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen().catch(function () {}); return; }
     var box = document.querySelector('#player-container-id') || document.querySelector('.player-container');
     var v = watchVideo();
     var el = box || (v && v.parentElement);
-    if (el && el.requestFullscreen) el.requestFullscreen().catch(function () {});
+    var viaButton = function (why) {
+      window.__ytlwFsErr = why;
+      post('log', ['fullscreen', why]);
+      var b = box && box.querySelector(FS_BUTTON);
+      if (b) b.click();
+    };
+    if (el && el.requestFullscreen) el.requestFullscreen().catch(function (e) { viaButton(String((e && (e.name + ': ' + e.message)) || e).slice(0, 160)); });
+    else viaButton('no requestFullscreen');
   }
   // fullscreen marks the page so the desktop stylesheet lets the player fill the screen
   document.addEventListener('fullscreenchange', function () {

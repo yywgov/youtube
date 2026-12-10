@@ -222,6 +222,12 @@ internal sealed partial class MainWindow
 
     public void SetZoom(double z) => web.ZoomFactor = z;
 
+    public void FocusPage()
+    {
+        Activate();
+        web.Focus();
+    }
+
     /// <summary>Real (trusted) input through the DevTools protocol, as a user's key / mouse would arrive.</summary>
     public async Task SendKey(string key, string code, int vk, int modifiers = 0, bool text = true)
     {

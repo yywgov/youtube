@@ -1,0 +1,157 @@
+name: Build Windows
+
+# 一维视频 Windows 版 (windows/). Its own tags: win-vX.Y.Z. The Android workflow only reacts to v* tags, and
+# Windows releases are created with --latest=false, because the Android in-app updater reads releases/latest.
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'win-v*' ]
+    paths:
+      - 'windows/**'
+      - 'src/js/**'
+      - 'app/src/main/assets/ytlite.js'
+      - 'app/src/main/assets/adkeys.json'
+      - 'app/src/main/java/com/google/android/youtube/pro/Prefs.java'
+      - 'app/src/main/java/com/google/android/youtube/pro/PrefsModel.java'
+      - 'app/src/main/java/com/google/android/youtube/pro/webview/AdBlocker.java'
+      - 'tests/js/**'
+      - 'tools/**'
+      - 'rules/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - 'src/js/**'
+      - 'tests/js/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: tests/js/package-lock.json
+
+      - name: Shared page script is src/js joined
+        run: node tools/build-js.js --check
+
+      - name: Shared JS tests (jsdom, includes the Windows bridge) – readable and minified copy
+        working-directory: tests/js
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          node ../../tools/minify-js.js ../../build/js
+          YTL_SRC="$GITHUB_WORKSPACE/build/js/ytlite.min.js" npm test
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version
+        id: ver
+        run: |
+          base=$(sed -n 's:.*<Version Condition="[^"]*">\([0-9.]*\)</Version>.*:\1:p' windows/Directory.Build.props)
+          if [[ "$GITHUB_REF" == refs/tags/win-v* ]]; then v="${GITHUB_REF_NAME#win-v}"; else v="${base}-dev.${GITHUB_RUN_NUMBER}"; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]] || { echo "bad version $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "version $v"
+
+      - name: Build – 0 errors, 0 warnings
+        run: |
+          dotnet build windows/src/YiWei.Windows/YiWei.Windows.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -warnaserror 2>&1 | tee build.log
+          grep -E "^\s+0 Warning\(s\)" build.log && grep -E "^\s+0 Error\(s\)" build.log
+
+      - name: Windows unit tests (contract tests against the Android sources included)
+        run: dotnet test windows/tests/YiWei.Core.Tests/YiWei.Core.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+      - name: Publish single-file exe (win-x64, self-contained) with the tested minified script
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          dotnet publish windows/src/YiWei.Windows/YiWei.Windows.csproj -c Release -r win-x64 --self-contained true \
+            -p:Version=$v -p:YtlScript="$GITHUB_WORKSPACE/build/js/ytlite.min.js" -o publish
+          mkdir -p dist
+          cp publish/YiWei.exe "dist/YiWei-Windows-$v.exe"
+          (cd dist && sha256sum "YiWei-Windows-$v.exe" | cut -d' ' -f1 > "YiWei-Windows-$v.exe.sha256")
+          ls -la dist
+          cat dist/*.sha256
+
+      - name: Start-up smoke test (WebView2 on the runner)
+        id: smoke
+        shell: pwsh
+        run: |
+          $rt = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
+          Write-Host "WebView2 runtime on runner: $($rt.pv)"
+          $exe = Get-ChildItem dist/*.exe | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP 'smoke.json'
+          $data = Join-Path $env:RUNNER_TEMP 'yiwei-smoke'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('--smoke', $out, '--data-dir', $data) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 124 } else { $code = $p.ExitCode }
+          Write-Host "smoke exit code: $code"
+          if (Test-Path $out) { Get-Content $out } else { Write-Host 'no smoke report written' }
+          if (Test-Path "$data\logs\diag.log") { Get-Content "$data\logs\diag.log" }
+          "code=$code" >> $env:GITHUB_OUTPUT
+          switch ($code) {
+            0 { Write-Host 'smoke ok: WebView2 ran, m.youtube.com loaded, shared script injected' }
+            2 { Write-Host '::warning::smoke: page loaded but the script was not seen (YouTube may show the CI machine a consent / traffic page)' }
+            3 { Write-Host '::warning::smoke: no WebView2 runtime on the runner, start-up only' }
+            4 { Write-Host '::warning::smoke: WebView2 failed to start on the runner' }
+            124 { Write-Host '::warning::smoke: did not finish in 180 s' }
+            5 { Write-Host '::warning::smoke: timed out waiting for the page' }
+            default { Write-Host "::error::smoke: the app crashed (exit $code)"; exit 1 }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YiWei-Windows-${{ steps.ver.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Release (win-v* tags) – never marked latest, so the Android updater keeps seeing Android releases
+        if: startsWith(github.ref, 'refs/tags/win-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
+          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN PGP/,$d' > notes.md
+          printf '\nSHA-256（YiWei-Windows-%s.exe）：`%s`\n' "$v" "$(cat dist/YiWei-Windows-$v.exe.sha256)" >> notes.md
+          cat notes.md
+          gh release create "${GITHUB_REF_NAME}" "dist/YiWei-Windows-$v.exe" "dist/YiWei-Windows-$v.exe.sha256" \
+            --title "一维视频 Windows 版 $v" --notes-file notes.md --latest=false
+
+      - name: Android updater isolation – releases/latest must still be an Android v* release with an .apk
+        if: startsWith(github.ref, 'refs/tags/win-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          echo "releases/latest = $latest"
+          if [[ ! "$latest" =~ ^v[0-9] ]]; then
+            # repair: point "latest" back at the newest Android release, then fail so it gets looked at
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq '[.[] | select(.draft|not) | select(.prerelease|not) | select(.tag_name|test("^v[0-9]"))][0].id')
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$id" -f make_latest=true > /dev/null
+            echo "::error::releases/latest was $latest; reset to the newest Android release"
+            exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.assets[].name' | grep -E '\.apk$'

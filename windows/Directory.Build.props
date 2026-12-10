@@ -1,0 +1,16 @@
+<Project>
+  <!-- 一维视频 Windows 版：所有项目共用。警告当错误，CI 要求 0 错 0 警。 -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <Company>yywgov</Company>
+    <Product>一维视频</Product>
+    <Copyright>MIT</Copyright>
+    <!-- lets the WPF project compile on Linux/macOS too (CI builds it on windows-latest) -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>

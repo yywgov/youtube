@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 10.0.19041 for the Windows media controls (SMTC) projection; runs on Windows 10 1809+ -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>YiWei.Windows</RootNamespace>
+    <AssemblyName>YiWei</AssemblyName>
+    <AssemblyTitle>一维视频</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <!-- shared page script: the readable build of src/js by default; CI passes the minified copy it tested -->
+    <YtlScript Condition="'$(YtlScript)' == ''">$(MSBuildThisFileDirectory)..\..\..\app\src\main\assets\ytlite.js</YtlScript>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <CopyDebugSymbolFilesFromPackages>false</CopyDebugSymbolFilesFromPackages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft's WebView2 SDK; the Evergreen runtime itself is not bundled (the app points to Microsoft's download page when it is missing) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YiWei.Core\YiWei.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- one source with Android: the page script and the ad keys come straight from the Android assets -->
+    <EmbeddedResource Include="$(YtlScript)" LogicalName="ytlite.js" />
+    <EmbeddedResource Include="..\..\..\app\src\main\assets\adkeys.json" LogicalName="adkeys.json" />
+    <EmbeddedResource Include="web\bridge.js" LogicalName="bridge.js" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+</Project>

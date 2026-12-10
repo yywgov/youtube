@@ -31,6 +31,15 @@
 3. `tools/release.sh X.Y.Z notes.txt`：打注释 tag、推送、等 Release 出现 `YiWei-X.Y.Z.apk`（及 `.sha256`），再把 `app/build.gradle` 的 `baseVersion` 调到下一个次版本并推送。
 4. App 内「检查更新」读 GitHub 最新 Release，按 versionName 比较；安装包用 GitHub digest 或 `.sha256` 校验，并比对签名证书。
 
+## Windows 版（windows/，2026-12-10 起）
+- 独立单文件 exe（.NET 8 + WPF + WebView2，加载 m.youtube.com），说明见 `windows/README.md`。**和安卓共用同一份页面脚本**：改 `src/js` 两边一起生效；
+  Windows 只有胶水 `windows/src/YiWei.Windows/web/bridge.js`（安卓 Java 桥 → `chrome.webview.postMessage`）。
+- 给脚本新增桥方法时：要么加进 `bridge.js` 的 calls 列表并在 `MainWindow.Handle` 里处理，要么加进 Windows 契约测试的「不做」名单；新增设置 key 时同步
+  `windows/src/YiWei.Core/Settings.cs` + `JsConfig.cs`（契约测试会拦）。改 `AdBlocker.java` 的名单要同步 `NetBlock.cs`。
+- tag 规则：安卓 `vX.Y.Z`，Windows `win-vX.Y.Z`。安卓 App 内更新读 `releases/latest`，所以 **Windows 发布一律 `--latest=false`**，
+  `windows.yml` 发布后核对 latest 仍是安卓 `v*` 且有 .apk，否则自动改回并报错。`gradle.yml` 只响应 `v*` tag、忽略 `windows/**`；`windows.yml` 只响应 `win-v*`。
+- Windows 测试：`cd windows && dotnet test tests/YiWei.Core.Tests`；jsdom 里的 `tests/js/windows-bridge.test.js` 随 `npm test` 一起跑。
+
 ## 依赖
 `.github/dependabot.yml` 每月为 Gradle、tests/js 的 npm、GitHub Actions 开更新 PR，走同一套 CI，不自动合并。
 

@@ -1,0 +1,14 @@
+<Application x:Class="YiWei.Windows.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <SolidColorBrush x:Key="Bg" Color="#121212" />
+    <SolidColorBrush x:Key="Surface" Color="#1E1E1E" />
+    <SolidColorBrush x:Key="Line" Color="#2E2E2E" />
+    <SolidColorBrush x:Key="Text" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Text2" Color="#B3B3B3" />
+    <SolidColorBrush x:Key="Accent" Color="#C8102E" />
+    <SolidColorBrush x:Key="AccentInk" Color="#FF5468" />
+  </Application.Resources>
+</Application>

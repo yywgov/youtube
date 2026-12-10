@@ -5,6 +5,8 @@
 
 本质上它是一个内嵌 `m.youtube.com` 的 WebView，加上一段打包在 APK 里的精简脚本（`app/src/main/assets/ytlite.js`，不会从任何 CDN 下载脚本）。
 
+Windows 桌面版（单文件 exe，与安卓共用同一份页面脚本）见 [windows/README.md](windows/README.md)，发布 tag 为 `win-vX.Y.Z`。
+
 维护和发版说明见 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)；页面脚本源码在 `src/js/`（构建时拼成 `ytlite.js`）。
 
 ## 功能

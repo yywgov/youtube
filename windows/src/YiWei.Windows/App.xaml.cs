@@ -15,6 +15,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Boot.Mark("main");
         base.OnStartup(e);
         var args = e.Args.ToList();
         SmokeRun? smoke = null;

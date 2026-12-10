@@ -76,6 +76,7 @@ internal sealed class MainWindow : Window
             media.Init(hwnd);
         };
         Loaded += async (_, _) => await StartWeb();
+        ContentRendered += (_, _) => Boot.Mark("window");
         StateChanged += (_, _) => SetBackground(WindowState == WindowState.Minimized);
         Closing += (_, _) => { SavePlacement(); media.Close(); SaveSettings(); };
         PreviewKeyDown += OnKey;
@@ -113,7 +114,9 @@ internal sealed class MainWindow : Window
             var args = "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows " +
                        "--disable-features=CalculateNativeWinOcclusion,HardwareMediaKeyHandling,IntensiveWakeUpThrottling --autoplay-policy=no-user-gesture-required";
             var env = await CoreWebView2Environment.CreateAsync(null, Paths.WebData, new CoreWebView2EnvironmentOptions(args) { Language = "zh-CN" });
+            Boot.Mark("env");
             await web.EnsureCoreWebView2Async(env);
+            Boot.Mark("webview");
         }
         catch (Exception e)
         {
@@ -157,6 +160,7 @@ internal sealed class MainWindow : Window
                 Dispatcher.BeginInvoke(() => { try { core.Reload(); } catch (Exception) { } });
         };
         core.NavigationCompleted += OnNavigationCompleted;
+        core.DOMContentLoaded += (_, _) => Boot.Mark("dom");
 
         remoteRules = S.RemoteRules ? RulesService.Cached() : "{}";
         await RegisterScript();
@@ -276,6 +280,8 @@ internal sealed class MainWindow : Window
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        Boot.Mark("navStart");
+        Boot.Timing.Navigation(e.Uri, e.IsRedirected);
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u)) return;
         if (u.Scheme is not ("http" or "https")) { e.Cancel = true; return; }
         var mobile = YouTubeUrls.ToMobile(e.Uri);
@@ -314,6 +320,8 @@ internal sealed class MainWindow : Window
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess) Diag.Log("nav", "failed: " + e.WebErrorStatus + " " + Core?.Source);
+        Boot.Mark("navDone");
+        Boot.LogOnce();
         smoke?.Loaded(e.IsSuccess, e.WebErrorStatus.ToString());
         if (!firstLoadDone && e.IsSuccess)
         {

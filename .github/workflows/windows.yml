@@ -118,25 +118,16 @@ jobs:
           ls -la dist
           cat dist/*.sha256
 
-      - name: Start-up smoke test (WebView2 on the runner)
+      - name: Start-up smoke test + start-up timing (WebView2 on the runner; 1 cold + 2 warm starts)
         id: smoke
         shell: pwsh
         run: |
           $rt = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
           Write-Host "WebView2 runtime on runner: $($rt.pv)"
           $exe = Get-ChildItem dist/*.exe | Select-Object -First 1
-          $out = Join-Path $env:RUNNER_TEMP 'smoke.json'
-          $data = Join-Path $env:RUNNER_TEMP 'yiwei-smoke'
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('--smoke', $out, '--data-dir', $data) -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 124 } else { $code = $p.ExitCode }
-          Write-Host "smoke exit code: $code"
-          if (Test-Path $out) {
-            Get-Content $out
-            # one line on the public run page (job logs need a sign-in)
-            $j = (Get-Content $out -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 5) -replace '%','%25'
-            Write-Host "::notice title=smoke exit $code::$j"
-          } else { Write-Host "::notice title=smoke exit $code::no smoke report written" }
-          if (Test-Path "$data\logs\diag.log") { Get-Content "$data\logs\diag.log" }
+          & windows/ci/smoke.ps1 -Exe $exe.FullName -Label 'release' -Runs 3
+          $code = $LASTEXITCODE
+          Write-Host "smoke exit code (cold run): $code"
           "code=$code" >> $env:GITHUB_OUTPUT
           switch ($code) {
             0 { Write-Host 'smoke ok: WebView2 ran, m.youtube.com loaded, shared script injected' }
@@ -147,6 +138,7 @@ jobs:
             5 { Write-Host '::warning::smoke: timed out waiting for the page' }
             default { Write-Host "::error::smoke: the app crashed (exit $code)"; exit 1 }
           }
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:

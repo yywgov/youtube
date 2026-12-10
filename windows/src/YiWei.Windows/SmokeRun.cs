@@ -62,6 +62,7 @@ internal sealed class SmokeRun
             webView2 = win?.WebViewVersion ?? "无法读取",
             media = win?.MediaStatus ?? "",
             blocked = win?.BlockedToday ?? 0,
+            timing = Boot.Timing.ToJson(),
             bridgeMessages = seen,
             at = DateTimeOffset.Now.ToString("o")
         };

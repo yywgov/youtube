@@ -205,3 +205,33 @@ public class WebTests
         Assert.Equal("[]", SponsorBlockApi.Segments("[]", "dQw4w9WgXcQ", new[] { "sponsor" }));
     }
 }
+
+public class StartupTimingTests
+{
+    [Fact]
+    public void First_mark_wins_and_summary_keeps_start_up_order()
+    {
+        var t = new YiWei.Core.StartupTiming();
+        t.Mark("navDone", 3000.4);
+        t.Mark("main", 120);
+        t.Mark("window", 480.6);
+        t.Mark("main", 999);
+        Assert.Equal(120, t["main"]);
+        Assert.Equal(481, t["window"]);
+        Assert.Null(t["dom"]);
+        Assert.StartsWith("main 120 · window 481 · navDone 3000 ms", t.Summary());
+        Assert.Equal(3000, (long)t.ToJson()["navDone"]!);
+    }
+
+    [Fact]
+    public void Navigations_are_kept_only_until_the_first_page_is_done()
+    {
+        var t = new YiWei.Core.StartupTiming();
+        t.Navigation("https://m.youtube.com/?x=1", false);
+        t.Navigation("https://www.youtube.com/", true);
+        t.Mark("navDone", 10);
+        t.Navigation("https://m.youtube.com/watch?v=abc", false);
+        Assert.Equal(new[] { "m.youtube.com/", "302→www.youtube.com/" }, t.Navigations);
+        Assert.Contains("navs m.youtube.com/ > 302→www.youtube.com/", t.Summary());
+    }
+}

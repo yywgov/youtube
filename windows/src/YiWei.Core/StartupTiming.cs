@@ -10,8 +10,13 @@ namespace YiWei.Core;
 /// </summary>
 public sealed class StartupTiming
 {
-    /// <summary>Marks in the order the start-up reaches them (Windows app: main, window, env, webview, navStart, dom, navDone).</summary>
-    public static readonly string[] Order = { "main", "window", "env", "webview", "navStart", "dom", "navDone" };
+    /// <summary>
+    /// Marks in the order the start-up usually reaches them (Windows app): main = managed code starts, env = Edge's
+    /// browser process is up, window = first frame of the window drawn, webview = WebView2 ready, navStart = first
+    /// request, dom = first page's DOMContentLoaded, shown = web view revealed, navDone = first page finished,
+    /// content = its largest contentful paint (what looks "loaded").
+    /// </summary>
+    public static readonly string[] Order = { "main", "loaded", "env", "window", "webview", "navStart", "dom", "shown", "navDone", "content" };
 
     private readonly Dictionary<string, long> marks = new();
     private readonly List<string> navs = new();

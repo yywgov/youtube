@@ -18,7 +18,11 @@ internal static class Boot
 
     public static void Mark(string name) => Timing.Mark(name, (DateTime.Now - ProcessStart).TotalMilliseconds);
 
-    /// <summary>Once, when the first page has finished: one line in the local diagnostics log.</summary>
+    /// <summary>Mark at a moment given as Unix milliseconds (the page's performance.timeOrigin + an entry's startTime).</summary>
+    public static void MarkAtEpoch(string name, double unixMs) =>
+        Timing.Mark(name, unixMs - new DateTimeOffset(ProcessStart).ToUnixTimeMilliseconds());
+
+    /// <summary>Once, when the first page's main content has been painted (or could not be measured): one line in the local diagnostics log.</summary>
     public static void LogOnce()
     {
         if (logged) return;

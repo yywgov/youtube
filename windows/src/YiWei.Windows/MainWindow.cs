@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +22,10 @@ internal sealed class MainWindow : Window
     private readonly WebView2 web = new() { DefaultBackgroundColor = System.Drawing.Color.Black };
     private readonly Grid root = new();
     private readonly StackPanel notice = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 560 };
+    // static "opening" text while Edge starts and the first page loads (no animation: v1.35.1 rule)
+    private readonly StackPanel loading = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly System.Windows.Threading.DispatcherTimer revealTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool revealed, mediaReady;
     private readonly MediaControls media;
     private readonly SponsorService sponsor = new();
     private readonly string sharedScript, bridgeTemplate;
@@ -58,11 +63,24 @@ internal sealed class MainWindow : Window
         MinHeight = WindowPlacement.MinHeight;
         Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/app.ico"));
         Ui.Dark(this);
+        loading.Children.Add(Ui.Text(JsConfig.AppName, 22, true));
+        var sub = Ui.Sub("正在打开 YouTube…");
+        sub.FontSize = 14;
+        sub.Margin = new Thickness(0, 10, 0, 0);
+        sub.HorizontalAlignment = HorizontalAlignment.Center;
+        loading.Children.Add(sub);
+        ((FrameworkElement)loading.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
+        root.Children.Add(loading);
+        // the web view stays hidden (but loading) until the first page has its DOM, so the window never shows a
+        // blank black area while Edge starts; 10 s at most
+        web.Visibility = Visibility.Hidden;
         root.Children.Add(web);
         root.Children.Add(notice);
         notice.Visibility = Visibility.Collapsed;
         Content = root;
+        revealTimer.Tick += (_, _) => Reveal();
 
+        remoteRules = S.RemoteRules ? RulesService.Cached() : "{}";
         sharedScript = Resource("ytlite.js");
         bridgeTemplate = Resource("bridge.js");
         adKeys = JsConfig.AdKeys(Resource("adkeys.json"));
@@ -73,9 +91,9 @@ internal sealed class MainWindow : Window
             RestorePlacement();
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.DarkTitleBar(hwnd, true);
-            media.Init(hwnd);
+            // Windows media controls load the large WinRT projection: after the first page, never before it
         };
-        Loaded += async (_, _) => await StartWeb();
+        Loaded += async (_, _) => { Boot.Mark("loaded"); await StartWeb(); };
         ContentRendered += (_, _) => Boot.Mark("window");
         StateChanged += (_, _) => SetBackground(WindowState == WindowState.Minimized);
         Closing += (_, _) => { SavePlacement(); media.Close(); SaveSettings(); };
@@ -94,33 +112,26 @@ internal sealed class MainWindow : Window
 
     private async Task StartWeb()
     {
-        string version;
-        try
-        {
-            version = CoreWebView2Environment.GetAvailableBrowserVersionString();
-        }
-        catch (WebView2RuntimeNotFoundException)
+        if (WebEnv.Pending == null) WebEnv.Start();   // "重新检测" after installing the runtime
+        var pending = WebEnv.Pending;
+        if (pending == null)
         {
             ShowRuntimeMissing();
             return;
         }
-        WebViewVersion = version;
-        Diag.Log("start", "app " + App.Version + ", WebView2 " + version);
+        WebViewVersion = WebEnv.Version ?? "无法读取";
+        Diag.Log("start", "app " + App.Version + ", WebView2 " + WebViewVersion);
+        revealTimer.Start();
         try
         {
-            // keep playing when minimized or covered: no timer throttling / renderer backgrounding / occlusion
-            // (the page also never sees itself hidden, shared script part 1); Chromium's own media-key handling is
-            // off because this app drives the Windows media controls itself (the script replaces navigator.mediaSession)
-            var args = "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows " +
-                       "--disable-features=CalculateNativeWinOcclusion,HardwareMediaKeyHandling,IntensiveWakeUpThrottling --autoplay-policy=no-user-gesture-required";
-            var env = await CoreWebView2Environment.CreateAsync(null, Paths.WebData, new CoreWebView2EnvironmentOptions(args) { Language = "zh-CN" });
-            Boot.Mark("env");
+            var env = await pending;   // started in App.OnStartup, before the window was built
             await web.EnsureCoreWebView2Async(env);
             Boot.Mark("webview");
         }
         catch (Exception e)
         {
             Diag.Log("start", "webview2: " + e);
+            WebEnvFailed();
             ShowNotice("无法启动 WebView2", "错误：" + e.Message + "\n可以先重启电脑；仍不行时重新安装微软官方的 WebView2 运行时。", true);
             smoke?.Done(4, "webview2 init failed: " + e.Message);
             return;
@@ -134,6 +145,9 @@ internal sealed class MainWindow : Window
         st.AreDevToolsEnabled = smoke != null;
         st.IsZoomControlEnabled = true;          // Ctrl + wheel
         st.AreDefaultContextMenusEnabled = true;
+        // no SmartScreen reputation lookup before each page: the app only shows YouTube / Google sign-in, every other
+        // site opens in the default browser (which keeps its own SmartScreen)
+        try { st.IsReputationCheckingRequired = false; } catch (Exception e) when (e is NotImplementedException or InvalidCastException or COMException) { }
 
         foreach (var f in NetBlock.WebView2Filters()) core.AddWebResourceRequestedFilter(f, CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) =>
@@ -160,11 +174,10 @@ internal sealed class MainWindow : Window
                 Dispatcher.BeginInvoke(() => { try { core.Reload(); } catch (Exception) { } });
         };
         core.NavigationCompleted += OnNavigationCompleted;
-        core.DOMContentLoaded += (_, _) => Boot.Mark("dom");
+        core.DOMContentLoaded += (_, _) => { Boot.Mark("dom"); Reveal(); };
 
-        remoteRules = S.RemoteRules ? RulesService.Cached() : "{}";
-        await RegisterScript();
-        await EnsurePrefCookie(core);
+        // both are round trips to Edge and do not depend on each other
+        await Task.WhenAll(RegisterScript(), EnsurePrefCookie(core));
 
         var url = startUrl ?? (S.StartPage == "subs" ? YouTubeUrls.Subs : YouTubeUrls.Home);
         core.Navigate(url);
@@ -180,8 +193,23 @@ internal sealed class MainWindow : Window
         smoke?.Done(3, "WebView2 runtime not installed on this machine");
     }
 
+    /// <summary>Show the web view (first page has its DOM, finished, or 10 s passed).</summary>
+    private void Reveal()
+    {
+        if (revealed) return;
+        revealed = true;
+        revealTimer.Stop();
+        loading.Visibility = Visibility.Collapsed;
+        if (notice.Visibility != Visibility.Visible) web.Visibility = Visibility.Visible;
+        Boot.Mark("shown");
+    }
+
+    private static void WebEnvFailed() => WebEnv.Reset();
+
     private void ShowNotice(string title, string body, bool runtimeButtons)
     {
+        revealTimer.Stop();
+        loading.Visibility = Visibility.Collapsed;
         web.Visibility = Visibility.Collapsed;
         notice.Children.Clear();
         notice.Children.Add(Ui.Text(title, 20, true));
@@ -227,6 +255,9 @@ internal sealed class MainWindow : Window
             c.IsSecure = true;
             c.Expires = DateTime.Now.AddYears(2);
             core.CookieManager.AddOrUpdateCookie(c);
+            // read back once: the cookie store has the new PREF before the first request leaves, so m.youtube.com is
+            // not answered with a redirect to www (which would load the first page twice)
+            await core.CookieManager.GetCookiesAsync("https://m.youtube.com");
         }
         catch (Exception e) { Diag.Log("cookie", e.Message); }
     }
@@ -321,7 +352,14 @@ internal sealed class MainWindow : Window
     {
         if (!e.IsSuccess) Diag.Log("nav", "failed: " + e.WebErrorStatus + " " + Core?.Source);
         Boot.Mark("navDone");
-        Boot.LogOnce();
+        Reveal();
+        if (!contentMeasured) { contentMeasured = true; _ = MeasureFirstContent(); }
+        if (!mediaReady)
+        {
+            mediaReady = true;
+            // Windows media controls + taskbar buttons once the first page is in (they need nothing from it)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => media.Init(new WindowInteropHelper(this).Handle));
+        }
         smoke?.Loaded(e.IsSuccess, e.WebErrorStatus.ToString());
         if (!firstLoadDone && e.IsSuccess)
         {
@@ -331,7 +369,32 @@ internal sealed class MainWindow : Window
         }
     }
 
-    private bool firstLoadDone;
+    private bool firstLoadDone, contentMeasured;
+
+    /// <summary>
+    /// Start-up timing, last step: when the first page painted its main content (largest contentful paint, what the
+    /// eye reads as "loaded"), plus how many video cards were there. Read once, ~10 s after the first page; logged locally.
+    /// </summary>
+    private async Task MeasureFirstContent()
+    {
+        await Eval("(function(){if(window.__ytlwLcp===undefined){window.__ytlwLcp=0;try{new PerformanceObserver(function(l){var e=l.getEntries();" +
+                   "if(e.length)window.__ytlwLcp=e[e.length-1].startTime}).observe({type:'largest-contentful-paint',buffered:true})}catch(e){}}return 1})()");
+        await Task.Delay(TimeSpan.FromSeconds(smoke != null ? 9 : 15));
+        var r = await Eval("JSON.stringify({lcp:window.__ytlwLcp||0,origin:performance.timeOrigin," +
+                           "cards:document.querySelectorAll('ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer').length})");
+        try
+        {
+            if (r != null && JsonSerializer.Deserialize<string>(r) is { } json)
+            {
+                using var d = JsonDocument.Parse(json);
+                var lcp = d.RootElement.GetProperty("lcp").GetDouble();
+                if (lcp > 0) Boot.MarkAtEpoch("content", d.RootElement.GetProperty("origin").GetDouble() + lcp);
+                Boot.Timing.Mark("cards", d.RootElement.GetProperty("cards").GetInt32());
+            }
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { }
+        Boot.LogOnce();
+    }
 
     private async Task AfterFirstLoad()
     {

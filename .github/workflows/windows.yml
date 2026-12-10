@@ -140,6 +140,20 @@ jobs:
           }
           exit 0
 
+      # start-up time of the packaging choices with the same code (not on release tags): the release exe is
+      # uncompressed + ReadyToRun; compare with a compressed bundle and with no ReadyToRun
+      - name: Start-up timing of packaging variants (main only, informational)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          dotnet publish windows/src/YiWei.Windows/YiWei.Windows.csproj -c Release -r win-x64 --self-contained true -p:Version=$v -p:YtlScript="$env:GITHUB_WORKSPACE/build/js/ytlite.min.js" -p:EnableCompressionInSingleFile=true -o variant-compressed | Out-Null
+          dotnet publish windows/src/YiWei.Windows/YiWei.Windows.csproj -c Release -r win-x64 --self-contained true -p:Version=$v -p:YtlScript="$env:GITHUB_WORKSPACE/build/js/ytlite.min.js" -p:PublishReadyToRun=false -o variant-nor2r | Out-Null
+          & windows/ci/smoke.ps1 -Exe (Resolve-Path variant-compressed/YiWei.exe) -Label 'compressed+r2r' -Runs 3
+          & windows/ci/smoke.ps1 -Exe (Resolve-Path variant-nor2r/YiWei.exe) -Label 'uncompressed-no-r2r' -Runs 3
+          exit 0
+
       - uses: actions/upload-artifact@v4
         with:
           name: YiWei-Windows-${{ steps.ver.outputs.version }}

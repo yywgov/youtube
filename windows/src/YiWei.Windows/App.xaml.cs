@@ -51,6 +51,9 @@ public partial class App : Application
             Updater.Cleanup();
         }
 
+        // Edge's browser process starts now, while WPF builds and draws the window (it used to start after the window)
+        WebEnv.Start();
+
         DispatcherUnhandledException += (_, ex) =>
         {
             Diag.Log("crash", ex.Exception.ToString());
@@ -66,6 +69,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         try { single?.ReleaseMutex(); } catch (ApplicationException) { }
+        Diag.Flush();
         base.OnExit(e);
     }
 

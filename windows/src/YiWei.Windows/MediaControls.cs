@@ -23,6 +23,9 @@ internal sealed class MediaControls
     private ThumbButtonInfo? playBtn;
     private bool playing, awake;
     private string lastArt = "";
+    private bool initDone;
+    private (string title, string artist, string art, long durMs)? pendingMeta;
+    private (string state, long posMs)? pendingState;
 
     public string Status { get; private set; } = "未初始化";
 
@@ -35,6 +38,7 @@ internal sealed class MediaControls
 
     public void Init(IntPtr hwnd)
     {
+        if (initDone) return;
         try
         {
             smtc = Native.SmtcForWindow(hwnd);
@@ -66,6 +70,12 @@ internal sealed class MediaControls
             Diag.Log("smtc", e.ToString());
         }
         SetupThumbButtons();
+        initDone = true;
+        // what the page reported before the controls existed (they are set up after the first page, win-v1.0.1)
+        if (pendingMeta is { } m) Meta(m.title, m.artist, m.art, m.durMs);
+        if (pendingState is { } st) State(st.state, st.posMs);
+        pendingMeta = null;
+        pendingState = null;
     }
 
     private void SetupThumbButtons()
@@ -104,6 +114,7 @@ internal sealed class MediaControls
     /// <summary>mediaMeta from the page: title, channel, picture (https://i.ytimg.com/...), length.</summary>
     public void Meta(string title, string artist, string art, long durMs)
     {
+        if (!initDone) { pendingMeta = (title, artist, art, durMs); return; }
         if (smtc == null) return;
         try
         {
@@ -138,6 +149,7 @@ internal sealed class MediaControls
     public void State(string state, long posMs)
     {
         playing = state is "playing" or "buffering";
+        if (!initDone) pendingState = (state, posMs);
         if (playBtn != null)
         {
             playBtn.Description = playing ? "暂停" : "播放";

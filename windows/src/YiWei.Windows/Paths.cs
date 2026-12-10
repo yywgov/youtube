@@ -18,29 +18,68 @@ internal static class Paths
     public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "YiWei.exe");
 }
 
-/// <summary>Local diagnostics log (no network): logs\diag.log, kept to about 1 MB, the older half dropped.</summary>
+/// <summary>
+/// Local diagnostics log (no network): logs\diag.log, kept to about 1 MB, the older half dropped. Callers only queue the
+/// line; one background thread writes, so a page message or a start-up step never waits for the disk (win-v1.0.1).
+/// </summary>
 internal static class Diag
 {
     private static readonly object Gate = new();
+    private static readonly System.Collections.Concurrent.BlockingCollection<string> Queue = new(new System.Collections.Concurrent.ConcurrentQueue<string>(), 2000);
+    private static Thread? writer;
+    private static int pending;
 
     public static string File => Path.Combine(Paths.Logs, "diag.log");
 
     public static void Log(string tag, string msg)
     {
+        var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + Clip(tag, 40) + "] " + Clip(msg, 600).Replace('\n', ' ') + Environment.NewLine;
+        EnsureWriter();
+        if (Queue.TryAdd(line)) Interlocked.Increment(ref pending);   // full (2000 waiting lines): drop rather than block
+    }
+
+    /// <summary>Write what is queued now (on exit; at most about a second).</summary>
+    public static void Flush()
+    {
+        var until = DateTime.UtcNow.AddSeconds(1);
+        while (Volatile.Read(ref pending) > 0 && DateTime.UtcNow < until) Thread.Sleep(20);
+    }
+
+    private static void EnsureWriter()
+    {
+        if (writer != null) return;
+        lock (Gate)
+        {
+            if (writer != null) return;
+            writer = new Thread(Run) { IsBackground = true, Name = "diag-log", Priority = ThreadPriority.BelowNormal };
+            writer.Start();
+        }
+    }
+
+    private static void Run()
+    {
+        foreach (var first in Queue.GetConsumingEnumerable())
+        {
+            var batch = new System.Text.StringBuilder(first);
+            int n = 1;
+            while (batch.Length < 64_000 && Queue.TryTake(out var more)) { batch.Append(more); n++; }
+            lock (Gate) Write(batch.ToString());
+            Interlocked.Add(ref pending, -n);
+        }
+    }
+
+    private static void Write(string text)
+    {
         try
         {
-            lock (Gate)
+            Directory.CreateDirectory(Paths.Logs);
+            var f = new FileInfo(File);
+            if (f.Exists && f.Length > 1_000_000)
             {
-                Directory.CreateDirectory(Paths.Logs);
-                var f = new FileInfo(File);
-                if (f.Exists && f.Length > 1_000_000)
-                {
-                    var lines = System.IO.File.ReadAllLines(File);
-                    System.IO.File.WriteAllLines(File, lines.Skip(lines.Length / 2));
-                }
-                var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + Clip(tag, 40) + "] " + Clip(msg, 600).Replace('\n', ' ') + Environment.NewLine;
-                System.IO.File.AppendAllText(File, line);
+                var lines = System.IO.File.ReadAllLines(File);
+                System.IO.File.WriteAllLines(File, lines.Skip(lines.Length / 2));
             }
+            System.IO.File.AppendAllText(File, text);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

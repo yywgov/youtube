@@ -21,8 +21,19 @@
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PublishSingleFile>true</PublishSingleFile>
+    <!-- WPF's native DLLs (wpfgfx, PresentationNative, D3DCompiler) cannot run from inside the bundle: they are
+         extracted once per version to %TEMP%\.net\YiWei, later starts reuse them. Nothing else is extracted
+         (IncludeAllContentForSelfExtract stays off), managed assemblies are mapped straight from the exe. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- win-v1.0.1: no compression. A compressed bundle inflates every assembly it loads into memory on every
+         start (CoreLib, PresentationFramework, PresentationCore ... tens of MB) before the window can appear;
+         uncompressed they are memory-mapped from the exe. Bigger download, faster start (CI timings in the README). -->
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">false</EnableCompressionInSingleFile>
+    <!-- precompiled (ReadyToRun) app code and WebView2 wrappers: no JIT for them at start-up. The framework is
+         precompiled already. The 25 MB Windows SDK projection is left as IL: it is only used for the media
+         controls, which load after the first page, and precompiling it would add tens of MB.
+         No trimming: WPF does not support it (NETSDK1168). -->
+    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
@@ -32,6 +43,10 @@
   <ItemGroup>
     <!-- Microsoft's WebView2 SDK; the Evergreen runtime itself is not bundled (the app points to Microsoft's download page when it is missing) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 
   <ItemGroup>

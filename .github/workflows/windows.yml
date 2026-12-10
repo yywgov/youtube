@@ -36,14 +36,9 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  build:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    env:
-      DOTNET_NOLOGO: '1'
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  # the shared page script is checked and minified where the Android build does it (ubuntu): one tested copy for the exe
+  js:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +58,29 @@ jobs:
           npm test
           node ../../tools/minify-js.js ../../build/js
           YTL_SRC="$GITHUB_WORKSPACE/build/js/ytlite.min.js" npm test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytlite-min-${{ github.run_number }}
+          path: build/js/ytlite.min.js
+          if-no-files-found: error
+
+  build:
+    needs: js
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ytlite-min-${{ github.run_number }}
+          path: build/js
 
       - uses: actions/setup-dotnet@v4
         with:

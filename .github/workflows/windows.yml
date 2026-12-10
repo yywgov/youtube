@@ -130,7 +130,12 @@ jobs:
           $p = Start-Process -FilePath $exe.FullName -ArgumentList @('--smoke', $out, '--data-dir', $data) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 124 } else { $code = $p.ExitCode }
           Write-Host "smoke exit code: $code"
-          if (Test-Path $out) { Get-Content $out } else { Write-Host 'no smoke report written' }
+          if (Test-Path $out) {
+            Get-Content $out
+            # one line on the public run page (job logs need a sign-in)
+            $j = (Get-Content $out -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 5) -replace '%','%25'
+            Write-Host "::notice title=smoke exit $code::$j"
+          } else { Write-Host "::notice title=smoke exit $code::no smoke report written" }
           if (Test-Path "$data\logs\diag.log") { Get-Content "$data\logs\diag.log" }
           "code=$code" >> $env:GITHUB_OUTPUT
           switch ($code) {

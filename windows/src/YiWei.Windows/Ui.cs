@@ -82,6 +82,10 @@ internal static class Ui
         if (right != null)
         {
             if (right is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; fe.Margin = new Thickness(16, 0, 0, 0); }
+            // screen readers announce the row title for the switch / list / button on its right (win-v1.0.2)
+            if (string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(right)))
+                System.Windows.Automation.AutomationProperties.SetName(right, right is Button b && b.Content is string label ? title + "：" + label : title);
+            if (!string.IsNullOrEmpty(sub)) System.Windows.Automation.AutomationProperties.SetHelpText(right, sub);
             Grid.SetColumn(right, 1);
             g.Children.Add(right);
         }

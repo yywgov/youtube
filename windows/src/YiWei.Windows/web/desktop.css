@@ -1,0 +1,99 @@
+/*
+ * 一维视频 Windows: desktop layout for m.youtube.com in a wide window (Windows only; the Android app never loads this).
+ * The bridge puts it in the page at document start, before the shared script's own stylesheet.
+ *
+ * Rules (v1.35.1, also for this file): static CSS only. No backdrop-filter, no animation / transition, and no
+ * transform / filter on the video or any of its ancestors. Hover only changes colours.
+ */
+
+/* ---- 1. no blur anywhere: YouTube's frosted bottom bar, badges and player buttons re-blur on every scrolled frame ---- */
+*, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+ytm-pivot-bar-renderer, ytm-pivot-bar-renderer.frosted-glass { background-color: #fff !important; }
+html[dark] ytm-pivot-bar-renderer, html[darker-dark-theme] ytm-pivot-bar-renderer, html[data-ytl-dark] ytm-pivot-bar-renderer { background-color: #0f0f0f !important; }
+html[data-ytl-amoled][data-ytl-dark] ytm-pivot-bar-renderer { background-color: #000 !important; }
+
+/* desktop scroll bars that match the page */
+html { scrollbar-color: rgba(128, 128, 128, .55) transparent; }
+
+@media (min-width: 900px) {
+  /* ---- 2. bottom bar: the three tabs grouped in the middle instead of spread over the whole width ---- */
+  ytm-pivot-bar-renderer { justify-content: center !important; }
+  ytm-pivot-bar-renderer > ytm-pivot-bar-item-renderer, ytm-pivot-bar-renderer > .pivot-bar-fallback-item { flex: 0 1 168px !important; }
+
+  /* ---- 3. video grids (home, subscriptions, channel videos): real columns of cards, centred, at most 2000 px ---- */
+  ytm-rich-grid-renderer:not(.shorts-gallery-uniform-spacing) > .rich-grid-renderer-contents {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+    column-gap: 16px;
+    row-gap: 4px;
+    align-items: start;
+    max-width: 2000px;
+    margin: 0 auto !important;
+    padding: 12px 24px 0 !important;
+    box-sizing: border-box;
+  }
+  html[data-ytl-compact] ytm-rich-grid-renderer:not(.shorts-gallery-uniform-spacing) > .rich-grid-renderer-contents {
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  }
+  /* YouTube sizes each card in pixels from its own column count: the grid decides now */
+  ytm-rich-grid-renderer:not(.shorts-gallery-uniform-spacing) > .rich-grid-renderer-contents > ytm-rich-item-renderer {
+    width: auto !important;
+    min-width: 0;
+    margin: 0 !important;
+  }
+  /* shelves, notes, "load more" take a whole row */
+  ytm-rich-grid-renderer:not(.shorts-gallery-uniform-spacing) > .rich-grid-renderer-contents > :not(ytm-rich-item-renderer) { grid-column: 1 / -1; }
+
+  /* cards in the grid: thumbnail on top, text below (unless 首页紧凑列表 is on) */
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents ytm-media-item:not([use-vertical-layout]) { display: block !important; }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents ytm-media-item:not([use-vertical-layout]) .video-thumbnail-container-large {
+    width: 100% !important; height: auto !important; padding-bottom: 56.25% !important;
+  }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents ytm-media-item:not([use-vertical-layout]) .media-item-details { margin: 12px 0 0 !important; }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .YtmCompactMediaItemHost { display: flex !important; flex-direction: column; padding-left: 0; padding-right: 0; }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .YtmCompactMediaItemHost[data-has-subscribe-button=true] .YtmCompactMediaItemMetadata { margin: 0; }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .YtmCompactMediaItemImage { display: block; width: 100%; }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .video-thumbnail-container-compact {
+    width: 100% !important; height: auto !important; padding-bottom: 56.25%; border-radius: 12px;
+  }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .video-thumbnail-container-compact > img,
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .video-thumbnail-container-compact > .video-thumbnail-bg {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  }
+  html:not([data-ytl-compact]) .rich-grid-renderer-contents .YtmCompactMediaItemMetadata { margin: 10px 0 12px; }
+
+  /* ---- 4. one-column lists (search, history, playlists, watch later, library): a readable centred column ---- */
+  ytm-search, ytm-browse ytm-section-list-renderer, ytm-browse ytm-playlist-video-list-renderer,
+  ytm-browse ytm-item-section-renderer > lazy-list { max-width: 1000px; margin-left: auto !important; margin-right: auto !important; }
+  ytm-browse ytm-rich-grid-renderer ytm-section-list-renderer { max-width: none; }
+  /* the channel / playlist header above them stays within the same width as the grid */
+  ytm-c4-tabbed-header-renderer, ytm-page-header-renderer, .page-header-view-model-wiz { max-width: 2000px; margin-left: auto; margin-right: auto; }
+}
+
+/* ---- 5. hover (mouse only): a quiet highlight, colours only, no motion ---- */
+@media (hover: hover) and (pointer: fine) {
+  ytm-rich-item-renderer:hover, ytm-video-with-context-renderer:hover, ytm-compact-video-renderer:hover,
+  ytm-playlist-video-renderer:hover, ytm-compact-playlist-renderer:hover, ytm-compact-radio-renderer:hover,
+  ytm-compact-channel-renderer:hover, ytm-reel-item-renderer:hover {
+    background-color: rgba(0, 0, 0, .05);
+    box-shadow: 0 0 0 6px rgba(0, 0, 0, .05);
+    border-radius: 12px;
+  }
+  html[dark] :is(ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-playlist-video-renderer,
+    ytm-compact-playlist-renderer, ytm-compact-radio-renderer, ytm-compact-channel-renderer, ytm-reel-item-renderer):hover,
+  html[darker-dark-theme] :is(ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-playlist-video-renderer,
+    ytm-compact-playlist-renderer, ytm-compact-radio-renderer, ytm-compact-channel-renderer, ytm-reel-item-renderer):hover,
+  html[data-ytl-dark] :is(ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-playlist-video-renderer,
+    ytm-compact-playlist-renderer, ytm-compact-radio-renderer, ytm-compact-channel-renderer, ytm-reel-item-renderer):hover {
+    background-color: rgba(255, 255, 255, .07);
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, .07);
+  }
+  /* round icon buttons (⋮, search, gear) and the bottom tabs */
+  ytm-menu-renderer button:hover, .icon-button:hover, ytm-mobile-topbar-renderer button:hover, #ytl-gear:hover {
+    background-color: rgba(128, 128, 128, .22) !important; border-radius: 50%;
+  }
+  ytm-pivot-bar-item-renderer:hover .pivot-bar-item-tab { background-color: rgba(128, 128, 128, .14); border-radius: 12px; }
+  ytm-chip-cloud-chip-renderer:hover, chip-shape:hover, yt-chip-cloud-chip-renderer:hover { opacity: .85; }
+  a[href]:hover .media-item-headline, a[href]:hover .YtmCompactMediaItemHeadline { text-decoration: none; opacity: .9; }
+  ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-playlist-video-renderer { cursor: pointer; }
+}

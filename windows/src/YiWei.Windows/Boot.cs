@@ -8,6 +8,7 @@ internal static class Boot
 {
     private static readonly DateTime ProcessStart = ReadStart();
     public static readonly StartupTiming Timing = new();
+    public static DateTime StartedAt => ProcessStart;
     private static bool logged;
 
     private static DateTime ReadStart()

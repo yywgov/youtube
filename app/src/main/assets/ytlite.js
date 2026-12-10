@@ -2517,16 +2517,29 @@
     var it = lp.item;
     lp.item = null;
     unpress();
-    if (!it || !it.isConnected) return;
+    if (quickMenu(it)) lp.firedAt = Date.now();
+  }
+  /** The quick menu for one card (long press; right click in the Windows app). False when it is not a video card. */
+  function quickMenu(it) {
+    if (!it || !it.isConnected) return false;
     var info = cardInfo(it);
-    if (!info.id) return;
-    lp.firedAt = Date.now();
+    if (!info.id) return false;
     menuItem = it;
     // channel link (322) so a block survives renames; watch-later list (331) gets fitting menu rows
     call('cardMenu', JSON.stringify({ id: info.id, title: info.title.slice(0, 120), channel: info.channel.slice(0, 80),
       key: (cardChannelKeys(it)[0] || '').slice(0, 60), wl: pageType() === 'playlist' && /[?&]list=WL(?:&|$)/.test(location.search) }));
+    return true;
   }
-  document.addEventListener('contextmenu', function (e) { if (Date.now() - lp.firedAt < 1500) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', function (e) {
+    if (Date.now() - lp.firedAt < 1500) { e.preventDefault(); return; }
+    // Windows app only (its bridge has desktop: true; Android's has no such field, so nothing changes there):
+    // the right mouse button on a video card opens the same quick menu as a long press
+    if (!B || B.desktop !== true || !cfg.longPress) return;
+    var t = e.target;
+    var it = t && t.closest && t.closest(RULES.sel.feedItem);
+    if (!it || t.closest('input, textarea, ytm-menu-renderer')) return;
+    if (quickMenu(it)) e.preventDefault();
+  }, true);
   function openCardMenu() {
     var b = menuItem && menuItem.isConnected && menuItem.querySelector(RULES.sel.cardMenuBtn);
     if (b) b.click();

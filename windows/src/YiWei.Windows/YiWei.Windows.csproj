@@ -29,11 +29,10 @@
          start (CoreLib, PresentationFramework, PresentationCore ... tens of MB) before the window can appear;
          uncompressed they are memory-mapped from the exe. Bigger download, faster start (CI timings in the README). -->
     <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">false</EnableCompressionInSingleFile>
-    <!-- precompiled (ReadyToRun) app code and WebView2 wrappers: no JIT for them at start-up. The framework is
-         precompiled already. The 25 MB Windows SDK projection is left as IL: it is only used for the media
-         controls, which load after the first page, and precompiling it would add tens of MB.
-         No trimming: WPF does not support it (NETSDK1168). -->
-    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
+    <!-- win-v1.0.2: no ReadyToRun. CI measured it in 1.0.1: start-up within noise of plain IL (warm first page 863–988 ms
+         with R2R, 855–1071 without), for 19 MB more. The framework itself is precompiled either way. No trimming: WPF does
+         not support it (NETSDK1168); the parts this app never loads are left out below instead. -->
+    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == ''">false</PublishReadyToRun>
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
@@ -49,6 +48,32 @@
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 
+  <!-- win-v1.0.2: the self-contained Windows Desktop runtime brings all of Windows Forms although this is a WPF app.
+       Left out of the bundle and of YiWei.deps.json: about 23 MB. Checked with the assemblies' references: no WPF /
+       WebView2 / .NET assembly this app loads references them (only Windows Forms itself, WindowsFormsIntegration,
+       PresentationUI = XPS viewer, the VB / designer facades and the WebView2 WinForms wrapper, which stays because
+       the package lists it in deps.json). CI starts the exe, opens the settings window and a context menu.
+       -p:YiWeiKeepAll=true builds the full set for comparison.
+       The 7 native DLLs (8.2 MB: D3DCompiler_47 4.7 MB, wpfgfx, PresentationNative, PenImc, vcruntime, WebView2Loader)
+       are still extracted once per version: WPF cannot load them from inside the bundle and needs every one of them. -->
+  <PropertyGroup>
+    <YiWeiUnused>System.Windows.Forms;System.Windows.Forms.Primitives;System.Windows.Forms.Design;System.Windows.Forms.Design.Editors;WindowsFormsIntegration;Microsoft.VisualBasic.Forms;System.Design;System.Drawing.Design</YiWeiUnused>
+  </PropertyGroup>
+  <Target Name="YiWeiLeaveOutUnusedRuntime" AfterTargets="ResolveRuntimePackAssets" Condition="'$(YiWeiKeepAll)' != 'true' and '$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_YiWeiDrop Include="@(RuntimePackAsset)" Condition="$([System.String]::Copy(';$(YiWeiUnused);').Contains(';$([System.String]::Copy('%(Filename)').Replace('.resources', ''));'))" />
+      <RuntimePackAsset Remove="@(_YiWeiDrop)" />
+    </ItemGroup>
+    
+  </Target>
+  <Target Name="YiWeiLeaveOutUnusedPublish" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(YiWeiKeepAll)' != 'true' and '$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_YiWeiDropPub Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy(';$(YiWeiUnused);').Contains(';$([System.String]::Copy('%(Filename)').Replace('.resources', ''));'))" />
+      <ResolvedFileToPublish Remove="@(_YiWeiDropPub)" />
+    </ItemGroup>
+    <Message Importance="high" Text="YiWei: @(_YiWeiDropPub->Count()) files left out of the exe" />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\YiWei.Core\YiWei.Core.csproj" />
   </ItemGroup>
@@ -58,6 +83,7 @@
     <EmbeddedResource Include="$(YtlScript)" LogicalName="ytlite.js" />
     <EmbeddedResource Include="..\..\..\app\src\main\assets\adkeys.json" LogicalName="adkeys.json" />
     <EmbeddedResource Include="web\bridge.js" LogicalName="bridge.js" />
+    <EmbeddedResource Include="web\desktop.css" LogicalName="desktop.css" />
     <Resource Include="app.ico" />
   </ItemGroup>
 </Project>

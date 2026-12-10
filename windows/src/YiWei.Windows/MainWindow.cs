@@ -15,7 +15,7 @@ namespace YiWei.Windows;
 /// The one window: a WebView2 showing m.youtube.com with the shared page script, plus the native parts the
 /// script expects from its host (Android: MainActivity + WebAppInterface + PlaybackService).
 /// </summary>
-internal sealed class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
     public const string RuntimePage = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
@@ -28,7 +28,7 @@ internal sealed class MainWindow : Window
     private bool revealed, mediaReady;
     private readonly MediaControls media;
     private readonly SponsorService sponsor = new();
-    private readonly string sharedScript, bridgeTemplate;
+    private readonly string sharedScript, bridgeTemplate, desktopCss;
     private readonly List<string> adKeys;
     private readonly string? startUrl;
     private readonly SmokeRun? smoke;
@@ -83,6 +83,7 @@ internal sealed class MainWindow : Window
         remoteRules = S.RemoteRules ? RulesService.Cached() : "{}";
         sharedScript = Resource("ytlite.js");
         bridgeTemplate = Resource("bridge.js");
+        desktopCss = Resource("desktop.css");
         adKeys = JsConfig.AdKeys(Resource("adkeys.json"));
         media = new MediaControls(this, Command, () => S.KeepAwake);
 
@@ -90,13 +91,14 @@ internal sealed class MainWindow : Window
         {
             RestorePlacement();
             var hwnd = new WindowInteropHelper(this).Handle;
-            Native.DarkTitleBar(hwnd, true);
+            Native.DarkTitleBar(hwnd, darkTitle);
             // Windows media controls load the large WinRT projection: after the first page, never before it
         };
+        InitDesktop();
         Loaded += async (_, _) => { Boot.Mark("loaded"); await StartWeb(); };
         ContentRendered += (_, _) => Boot.Mark("window");
         StateChanged += (_, _) => SetBackground(WindowState == WindowState.Minimized);
-        Closing += (_, _) => { SavePlacement(); media.Close(); SaveSettings(); };
+        Closing += (_, _) => { SavePlacement(); media.Close(); SaveSettings(); CloseDesktop(); };
         PreviewKeyDown += OnKey;
     }
 
@@ -169,10 +171,11 @@ internal sealed class MainWindow : Window
         };
         core.ProcessFailed += (_, e) =>
         {
-            Diag.Log("renderer", e.ProcessFailedKind + " " + e.Reason);
-            if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
-                Dispatcher.BeginInvoke(() => { try { core.Reload(); } catch (Exception) { } });
+            var kind = e.ProcessFailedKind;
+            var why = kind + " " + e.Reason + " exit " + e.ExitCode;
+            Dispatcher.BeginInvoke(() => OnProcessFailed(kind, why));
         };
+        core.ContextMenuRequested += OnContextMenu;
         core.NavigationCompleted += OnNavigationCompleted;
         core.DOMContentLoaded += (_, _) => { Boot.Mark("dom"); Reveal(); };
 
@@ -206,37 +209,56 @@ internal sealed class MainWindow : Window
 
     private static void WebEnvFailed() => WebEnv.Reset();
 
-    private void ShowNotice(string title, string body, bool runtimeButtons)
+    private void ShowNotice(string title, string body, bool runtimeButtons) =>
+        ShowNotice(title, body, runtimeButtons ? RuntimeButtons() : Array.Empty<Button>());
+
+    /// <summary>A static native page instead of the web view (no runtime, offline, repeated crashes).</summary>
+    private void ShowNotice(string title, string body, Button[] buttons)
     {
         revealTimer.Stop();
         loading.Visibility = Visibility.Collapsed;
         web.Visibility = Visibility.Collapsed;
         notice.Children.Clear();
-        notice.Children.Add(Ui.Text(title, 20, true));
+        var t = Ui.Text(title, 20, true);
+        notice.Children.Add(t);
         var b = Ui.Sub(body);
         b.FontSize = 14;
         b.Margin = new Thickness(0, 12, 0, 20);
         notice.Children.Add(b);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (runtimeButtons)
+        for (int i = 0; i < buttons.Length; i++)
         {
-            var get = Ui.Button("打开微软官方下载页", true);
-            get.Margin = new Thickness(0);
-            get.Click += (_, _) => App.OpenExternal(RuntimePage);
-            var again = Ui.Button("重新检测", false);
-            again.Click += async (_, _) =>
-            {
-                try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
-                catch (WebView2RuntimeNotFoundException) { MessageBox.Show(this, "仍然没有找到 WebView2 运行时。", JsConfig.AppName); return; }
-                notice.Visibility = Visibility.Collapsed;
-                web.Visibility = Visibility.Visible;
-                await StartWeb();
-            };
-            row.Children.Add(get);
-            row.Children.Add(again);
+            if (i == 0) buttons[i].Margin = new Thickness(0);
+            row.Children.Add(buttons[i]);
         }
         notice.Children.Add(row);
         notice.Visibility = Visibility.Visible;
+        System.Windows.Automation.AutomationProperties.SetName(notice, title);
+        if (buttons.Length > 0) buttons[0].Focus();
+    }
+
+    private void HideNotice()
+    {
+        if (notice.Visibility != Visibility.Visible) return;
+        notice.Visibility = Visibility.Collapsed;
+        loading.Visibility = Visibility.Collapsed;
+        web.Visibility = Visibility.Visible;
+    }
+
+    private Button[] RuntimeButtons()
+    {
+        var get = Ui.Button("打开微软官方下载页", true);
+        get.Click += (_, _) => App.OpenExternal(RuntimePage);
+        var again = Ui.Button("重新检测", false);
+        again.Click += async (_, _) =>
+        {
+            try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+            catch (WebView2RuntimeNotFoundException) { MessageBox.Show(this, "仍然没有找到 WebView2 运行时。", JsConfig.AppName); return; }
+            notice.Visibility = Visibility.Collapsed;
+            web.Visibility = Visibility.Visible;
+            await StartWeb();
+        };
+        return new[] { get, again };
     }
 
     /// <summary>
@@ -268,7 +290,8 @@ internal sealed class MainWindow : Window
         var core = Core;
         if (core == null) return;
         var cfg = JsConfig.GetConfig(S, !string.IsNullOrEmpty(S.UpdateReady), !SystemParameters.ClientAreaAnimation, background, adKeys);
-        var bridge = bridgeTemplate.Replace("__YTL_CONFIG__", JsConfig.Quote(cfg)).Replace("__YTL_RULES__", JsConfig.Quote(remoteRules));
+        var bridge = bridgeTemplate.Replace("__YTL_CONFIG__", JsConfig.Quote(cfg)).Replace("__YTL_RULES__", JsConfig.Quote(remoteRules))
+            .Replace("__YTLW_DESKTOP_CSS__", JsConfig.Quote(desktopCss));
         var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(bridge + "\n;\n" + sharedScript);
         if (scriptId != null) core.RemoveScriptToExecuteOnDocumentCreated(scriptId);
         scriptId = id;
@@ -351,6 +374,7 @@ internal sealed class MainWindow : Window
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess) Diag.Log("nav", "failed: " + e.WebErrorStatus + " " + Core?.Source);
+        NavigationResult(e.IsSuccess, e.WebErrorStatus.ToString());
         Boot.Mark("navDone");
         Reveal();
         if (!contentMeasured) { contentMeasured = true; _ = MeasureFirstContent(); }
@@ -464,7 +488,8 @@ internal sealed class MainWindow : Window
                 media.Meta(Str(a, 0), Str(a, 1), Str(a, 2), Num(a, 3));
                 break;
             case "mediaState":
-                media.State(Str(a, 0), Num(a, 1));
+                lastPosMs = Num(a, 1);
+                media.State(Str(a, 0), lastPosMs);
                 break;
             case "openSettings":
                 OpenSettings();
@@ -486,7 +511,21 @@ internal sealed class MainWindow : Window
                 CardMenu(Str(a, 0));
                 break;
             case "pageTheme":
-                Native.DarkTitleBar(new WindowInteropHelper(this).Handle, Str(a, 0) != "#ffffff");
+                // title bar follows the page: dark / pure black / light (win-v1.0.2: reads the colour, not one value)
+                darkTitle = Desktop.IsDarkColor(Str(a, 0)) ?? true;
+                Native.DarkTitleBar(new WindowInteropHelper(this).Handle, darkTitle);
+                break;
+            case "escape":
+                if (appFullscreen && !pageFullscreen) { appFullscreen = false; SetFullscreen(false); }
+                break;
+            case "pasteLink":
+                PasteLink();
+                break;
+            case "navBack":
+                if (Core?.CanGoBack == true) Core.GoBack();
+                break;
+            case "navForward":
+                if (Core?.CanGoForward == true) Core.GoForward();
                 break;
             case "confirmRefresh":
                 if (MessageBox.Show(this, "正在播放，刷新会停止当前视频。仍要刷新吗？", "刷新", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
@@ -549,6 +588,8 @@ internal sealed class MainWindow : Window
         if (!SponsorBlockApi.ValidVideoId(id)) return;
         if (!System.Text.RegularExpressions.Regex.IsMatch(key, @"^(@[^\s|]{1,58}|UC[\w-]{10,40})$")) key = "";
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        openMenu = menu;
+        menu.Closed += (_, _) => { if (openMenu == menu) openMenu = null; };
         menu.Items.Add(new MenuItem { Header = title.Length == 0 ? "视频" : (title.Length > 40 ? title[..40] + "…" : title), IsEnabled = false });
         menu.Items.Add(new Separator());
         if (!wl) Item(menu, "稍后观看", () => Js("ytl.watchLater(" + JsConfig.Quote(id) + ")"));
@@ -648,6 +689,7 @@ internal sealed class MainWindow : Window
         else if (key == Key.Escape && appFullscreen && !pageFullscreen) { appFullscreen = false; SetFullscreen(false); e.Handled = true; }
         else if (key == Key.F5) { Js("ytl.refresh&&ytl.refresh()"); e.Handled = true; }
         else if (key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control) { OpenSettings(); e.Handled = true; }
+        else if (key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { PasteLink(); e.Handled = true; }
         else if (key == Key.BrowserBack || (key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)) { if (Core?.CanGoBack == true) Core.GoBack(); e.Handled = true; }
         else if (key == Key.BrowserForward || (key == Key.Right && Keyboard.Modifiers == ModifierKeys.Alt)) { if (Core?.CanGoForward == true) Core.GoForward(); e.Handled = true; }
     }
@@ -693,6 +735,9 @@ internal sealed class MainWindow : Window
         Top = p.Top;
         Width = p.Width;
         Height = p.Height;
+        // the saved spot may lie in a dead corner of today's monitors (win-v1.0.2): move it onto one first,
+        // so maximizing also happens on a screen that exists
+        if (Native.KeepOnScreen(new WindowInteropHelper(this).Handle)) Diag.Log("window", "saved position was off screen, moved");
         if (p.Maximized) WindowState = WindowState.Maximized;
     }
 

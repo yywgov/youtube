@@ -114,6 +114,19 @@ public static class YouTubeUrls
         return b.Uri.AbsoluteUri;
     }
 
+    /// <summary>
+    /// Where to return after the page process crashed (Android 242): the video that was open at the second it had
+    /// reached (5 s or more), else the current YouTube page, else home.
+    /// </summary>
+    public static string ResumeUrl(string? videoId, long posMs, string? current)
+    {
+        if (SponsorBlockApi.ValidVideoId(videoId))
+            return Home + "watch?v=" + videoId + (posMs >= 5000 ? "&t=" + (posMs / 1000) + "s" : "");
+        if (current != null && Uri.TryCreate(current, UriKind.Absolute, out var u) && u.Scheme == "https" && IsYouTubeHost(u.Host))
+            return current;
+        return Home;
+    }
+
     private static string ToBase36(long v)
     {
         const string d = "0123456789abcdefghijklmnopqrstuvwxyz";

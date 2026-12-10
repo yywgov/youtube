@@ -1,10 +1,13 @@
 # CI start-up check + start-up timing for one exe: run 1 is a cold start (new data folder, first native-library
 # extraction of this build), runs 2..N are warm starts with the same data folder. Each run's result goes to the
 # public run page as a notice (job logs need a sign-in). Returns the exit code of run 1.
+# With -Tour the last run also walks the desktop parts (settings window, right-click card menu, grid / watch layout,
+# player keys, mouse back button, Ctrl + L) after its timing is taken; its findings go out as extra notices.
 param(
   [Parameter(Mandatory = $true)][string]$Exe,
   [string]$Label = 'smoke',
-  [int]$Runs = 3
+  [int]$Runs = 3,
+  [switch]$Tour
 )
 $ErrorActionPreference = 'Continue'
 $size = (Get-Item $Exe).Length
@@ -14,8 +17,12 @@ $first = -1
 for ($i = 1; $i -le $Runs; $i++) {
   $out = Join-Path $env:RUNNER_TEMP ("smoke-" + $Label + "-" + $i + ".json")
   if (Test-Path $out) { Remove-Item $out -Force }
-  $p = Start-Process -FilePath $Exe -ArgumentList @('--smoke', $out, '--data-dir', $data) -PassThru
-  if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 124 } else { $code = $p.ExitCode }
+  $tourRun = $Tour -and ($i -eq $Runs)
+  $argv = @('--smoke', $out, '--data-dir', $data)
+  if ($tourRun) { $argv += '--tour' }
+  $p = Start-Process -FilePath $Exe -ArgumentList $argv -PassThru
+  $limit = if ($tourRun) { 330000 } else { 180000 }
+  if (-not $p.WaitForExit($limit)) { $p.Kill(); $code = 124 } else { $code = $p.ExitCode }
   if ($i -eq 1) { $first = $code }
   $kind = if ($i -eq 1) { 'cold' } else { 'warm' }
   if (Test-Path $out) {
@@ -25,6 +32,15 @@ for ($i = 1; $i -le $Runs; $i++) {
     $d = ($j.detail -replace '%', '%25')
     if ($d.Length -gt 300) { $d = $d.Substring(0, 300) }
     Write-Host "::notice title=$Label run $i ($kind) exit $code size $size::timing $t | $d"
+    if ($tourRun -and $j.tour) {
+      foreach ($prop in $j.tour.PSObject.Properties) {
+        $v = ($prop.Value | ConvertTo-Json -Compress -Depth 8) -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
+        for ($k = 0; $k -lt $v.Length; $k += 3000) {
+          $part = $v.Substring($k, [Math]::Min(3000, $v.Length - $k))
+          Write-Host "::notice title=$Label tour $($prop.Name) $([int]($k / 3000))::$part"
+        }
+      }
+    }
   } else {
     Write-Host "::notice title=$Label run $i ($kind) exit $code size $size::no smoke report written"
   }

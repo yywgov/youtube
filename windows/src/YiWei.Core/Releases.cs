@@ -120,6 +120,29 @@ public static partial class Releases
         return s.Length > 2000 ? s[..2000] + "…" : s;
     }
 
+    /// <summary>
+    /// Name of the partial download of one exe (win-v1.0.2): tied to the expected SHA-256, so a part of another
+    /// build is never resumed into this one.
+    /// </summary>
+    public static string PartFileName(string exeName, string sha256) => exeName + "." + sha256[..Math.Min(16, sha256.Length)] + ".part";
+
+    /// <summary>
+    /// How to continue a download that already has <paramref name="have"/> bytes, given the answer to a request with
+    /// "Range: bytes=have-": Append (206 starting exactly there), Restart (200: the server sent the whole file), or
+    /// Discard (416: the part is not a prefix of this file; delete it and start over).
+    /// </summary>
+    public static ResumeAction ResumeFrom(long have, int status, long? rangeStart)
+    {
+        if (status == 416) return ResumeAction.Discard;
+        if (have > 0 && status == 206 && rangeStart == have) return ResumeAction.Append;
+        return ResumeAction.Restart;
+    }
+
+    public enum ResumeAction { Append, Restart, Discard }
+
+    /// <summary>A Windows exe starts with "MZ"; anything else (an HTML error page) is never installed.</summary>
+    public static bool LooksLikeExe(ReadOnlySpan<byte> head) => head.Length >= 2 && head[0] == (byte)'M' && head[1] == (byte)'Z';
+
     public static string Sha256Hex(Stream s)
     {
         using var sha = System.Security.Cryptography.SHA256.Create();

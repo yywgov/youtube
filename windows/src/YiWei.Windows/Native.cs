@@ -28,6 +28,51 @@ internal static partial class Native
         if (DwmSetWindowAttribute(hwnd, 20, ref v, sizeof(int)) != 0) DwmSetWindowAttribute(hwnd, 19, ref v, sizeof(int));
     }
 
+    // ---- keep the window on a monitor that exists (win-v1.0.2) ----
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>Work areas (screen minus taskbar) of every monitor now, in physical pixels.</summary>
+    public static List<YiWei.Core.PixelRect> WorkAreas()
+    {
+        var list = new List<YiWei.Core.PixelRect>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) =>
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(m, ref mi)) list.Add(new YiWei.Core.PixelRect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>Move / shrink the window onto a monitor when its title bar is off every screen. True when it moved.</summary>
+    public static bool KeepOnScreen(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return false;
+        var fit = YiWei.Core.MonitorFit.Fit(new YiWei.Core.PixelRect(r.Left, r.Top, r.Right, r.Bottom), WorkAreas());
+        if (fit is not { } f) return false;
+        const uint NoZOrder = 0x0004, NoActivate = 0x0010;
+        SetWindowPos(hwnd, IntPtr.Zero, f.Left, f.Top, f.Width, f.Height, NoZOrder | NoActivate);
+        return true;
+    }
+
     // ---- Windows media controls (SMTC) for a desktop window ----
     [DllImport("combase.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     private static extern int WindowsCreateString(string sourceString, int length, out IntPtr hstring);

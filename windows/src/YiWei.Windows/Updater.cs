@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using YiWei.Core;
 
@@ -76,19 +77,34 @@ internal static class Updater
 
     private static string Short(Exception e) => e is TaskCanceledException ? "连接超时" : e.Message;
 
-    /// <summary>Delete what an earlier update left behind (the renamed old exe, finished downloads).</summary>
+    /// <summary>
+    /// Delete what an earlier update left behind: the renamed old exe and finished downloads. A partial download
+    /// (.part, named after the expected SHA-256) is kept for 7 days so 「下载并安装」 continues where it stopped.
+    /// </summary>
     public static void Cleanup()
     {
         try { var old = Paths.Exe + ".old"; if (File.Exists(old)) File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        try { if (Directory.Exists(Paths.Updates)) Directory.Delete(Paths.Updates, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            if (!Directory.Exists(Paths.Updates)) return;
+            foreach (var f in Directory.GetFiles(Paths.Updates))
+            {
+                bool keep = f.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && DateTime.Now - File.GetLastWriteTime(f) < TimeSpan.FromDays(7);
+                if (!keep) File.Delete(f);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Download, verify, swap. Returns an error text, or null when the new version is starting.</summary>
-    public static async Task<string?> DownloadAndInstall(Releases.WinRelease r, IProgress<(long got, long total)> progress, CancellationToken ct)
+    public const int Attempts = 3;
+
+    /// <summary>
+    /// Download (resuming a partial file, up to 3 attempts), verify, swap. Returns an error text, or null when the new
+    /// version is starting. Nothing is replaced unless size, "MZ" header and SHA-256 all match.
+    /// </summary>
+    public static async Task<string?> DownloadAndInstall(Releases.WinRelease r, IProgress<(long got, long total, string? note)> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(Paths.Updates);
-        var file = Path.Combine(Paths.Updates, r.ExeName);
-        var part = file + ".part";
         string? expect = r.DigestSha256;
         string? fromFile = null;
         if (r.ShaUrl != null)
@@ -100,35 +116,53 @@ internal static class Updater
         expect ??= fromFile;
         if (expect == null) return "无法读取安装包的 SHA-256，为安全起见已取消";
 
+        var file = Path.Combine(Paths.Updates, r.ExeName);
+        var part = Path.Combine(Paths.Updates, Releases.PartFileName(r.ExeName, expect));
+        string? lastError = null;
+        for (int attempt = 1; attempt <= Attempts; attempt++)
+        {
+            try
+            {
+                var done = await DownloadOnce(r, part, progress, ct);
+                if (done) { lastError = null; break; }
+                lastError = "下载不完整";
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return "已取消（已下载的部分会保留，下次继续）"; }
+            catch (Exception e) when (e is HttpRequestException or IOException or TimeoutException or OperationCanceledException)
+            {
+                lastError = e is OperationCanceledException or TimeoutException ? "连接超时" : e.Message;
+                Diag.Log("update", "attempt " + attempt + ": " + lastError);
+            }
+            if (attempt < Attempts)
+            {
+                long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+                progress.Report((have, r.ExeSize, $"网络中断，{2 * attempt} 秒后第 {attempt + 1} 次尝试（已下载的 {have / 1048576.0:0.0} MB 会接着下载）"));
+                try { await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct); }
+                catch (OperationCanceledException) { return "已取消（已下载的部分会保留，下次继续）"; }
+            }
+        }
+        if (lastError != null) return "下载失败：" + lastError + "。已下载的部分会保留，再点一次会接着下载";
+
         try
         {
-            using (var res = await Net.Http.GetAsync(r.ExeUrl, HttpCompletionOption.ResponseHeadersRead, ct))
-            {
-                if (!res.IsSuccessStatusCode) return "下载失败：HTTP " + (int)res.StatusCode;
-                long total = res.Content.Headers.ContentLength ?? r.ExeSize;
-                await using var src = await res.Content.ReadAsStreamAsync(ct);
-                await using var dst = File.Create(part);
-                var buf = new byte[81920];
-                long got = 0;
-                int n;
-                while ((n = await src.ReadAsync(buf, ct)) > 0)
-                {
-                    await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                    got += n;
-                    progress.Report((got, total));
-                }
-            }
-            if (r.ExeSize > 0 && new FileInfo(part).Length != r.ExeSize) return "下载不完整，请重试";
+            if (r.ExeSize > 0 && new FileInfo(part).Length != r.ExeSize) { File.Delete(part); return "下载的文件大小不对，已删除，请重试"; }
             string actual;
-            await using (var fs = File.OpenRead(part)) actual = Releases.Sha256Hex(fs);
-            if (actual != expect) { File.Delete(part); Diag.Log("update", "sha256 mismatch " + actual); return "校验失败（SHA-256 不一致），已删除下载的文件"; }
+            var head = new byte[2];
+            await using (var fs = File.OpenRead(part))
+            {
+                int n = await fs.ReadAsync(head, ct);
+                if (!Releases.LooksLikeExe(head.AsSpan(0, n))) actual = "";
+                else { fs.Position = 0; actual = Releases.Sha256Hex(fs); }
+            }
+            if (actual != expect)
+            {
+                File.Delete(part);
+                Diag.Log("update", "verify failed, got " + (actual.Length == 0 ? "not an exe" : actual));
+                return "校验失败（SHA-256 不一致），没有替换程序，已删除下载的文件";
+            }
             File.Move(part, file, true);
         }
-        catch (OperationCanceledException) { return "已取消"; }
-        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException)
-        {
-            return "下载失败：" + e.Message;
-        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "无法读取下载的文件：" + e.Message; }
 
         var exe = Paths.Exe;
         var old = exe + ".old";
@@ -147,6 +181,41 @@ internal static class Updater
         Diag.Log("update", "installed " + r.Version + ", restarting");
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, Arguments = "--updated" });
         return null;
+    }
+
+    /// <summary>One request, continuing <paramref name="part"/> when the server allows it. True when the file is complete.</summary>
+    private static async Task<bool> DownloadOnce(Releases.WinRelease r, string part, IProgress<(long got, long total, string? note)> progress, CancellationToken ct)
+    {
+        long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        if (r.ExeSize > 0 && have > r.ExeSize) { File.Delete(part); have = 0; }
+        if (r.ExeSize > 0 && have == r.ExeSize) return true;
+        using var req = new HttpRequestMessage(HttpMethod.Get, r.ExeUrl);
+        if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+        using var res = await Net.Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        var action = Releases.ResumeFrom(have, (int)res.StatusCode, res.Content.Headers.ContentRange?.From);
+        if (action == Releases.ResumeAction.Discard) { File.Delete(part); throw new IOException("服务器不接受续传，已从头开始"); }
+        if (!res.IsSuccessStatusCode) throw new HttpRequestException("HTTP " + (int)res.StatusCode);
+        bool append = action == Releases.ResumeAction.Append;
+        if (!append) have = 0;
+        long total = r.ExeSize > 0 ? r.ExeSize : (res.Content.Headers.ContentLength ?? 0) + have;
+        await using var src = await res.Content.ReadAsStreamAsync(ct);
+        await using var dst = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
+        var buf = new byte[1 << 16];
+        long got = have, reported = 0;
+        progress.Report((got, total, have > 0 ? $"接着上次的 {have / 1048576.0:0.0} MB 继续下载" : null));
+        while (true)
+        {
+            // a connection that stops sending for 30 s counts as broken (the next attempt resumes)
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stall.CancelAfter(TimeSpan.FromSeconds(30));
+            int n = await src.ReadAsync(buf, stall.Token);
+            if (n == 0) break;
+            await dst.WriteAsync(buf.AsMemory(0, n), ct);
+            got += n;
+            if (got - reported >= 256 * 1024) { reported = got; progress.Report((got, total, null)); }
+        }
+        progress.Report((got, total, null));
+        return r.ExeSize <= 0 || got == r.ExeSize;
     }
 }
 
@@ -191,6 +260,8 @@ internal sealed class UpdateWindow : Window
         box.Children.Add(buttons);
         Content = box;
         later.Click += (_, _) => { cts.Cancel(); Close(); };
+        AutomationProperties.SetName(bar, "下载进度");
+        AutomationProperties.SetLiveSetting(label, AutomationLiveSetting.Polite);
         page.Click += (_, _) => App.OpenExternal(string.IsNullOrEmpty(r.Page) ? Releases.ReleasesPage : r.Page);
         go.Click += async (_, _) =>
         {
@@ -198,14 +269,17 @@ internal sealed class UpdateWindow : Window
             bar.Visibility = Visibility.Visible;
             label.Visibility = Visibility.Visible;
             label.Text = "正在下载…";
-            var p = new Progress<(long got, long total)>(t =>
+            var p = new Progress<(long got, long total, string? note)>(t =>
             {
-                if (t.total > 0) { bar.IsIndeterminate = false; bar.Maximum = t.total; bar.Value = t.got; label.Text = $"已下载 {t.got / 1048576.0:0.0} / {t.total / 1048576.0:0.0} MB"; }
-                else { bar.IsIndeterminate = true; label.Text = $"已下载 {t.got / 1048576.0:0.0} MB"; }
+                var text = t.total > 0 ? $"已下载 {t.got / 1048576.0:0.0} / {t.total / 1048576.0:0.0} MB（{100.0 * t.got / t.total:0}%）" : $"已下载 {t.got / 1048576.0:0.0} MB";
+                if (t.total > 0) { bar.IsIndeterminate = false; bar.Maximum = t.total; bar.Value = Math.Min(t.got, t.total); }
+                else bar.IsIndeterminate = true;
+                label.Text = t.note == null ? text : text + "\n" + t.note;
             });
             var err = await Updater.DownloadAndInstall(r, p, cts.Token);
             if (err == null) { label.Text = "校验通过，正在重启…"; Application.Current.Shutdown(); return; }
             label.Text = err;
+            go.Content = "重试";
             go.IsEnabled = true;
         };
         Closed += (_, _) => cts.Cancel();

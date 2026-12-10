@@ -245,7 +245,25 @@ internal sealed class SettingsWindow : Window
         Toggle(l, "深色模式压暗缩略图", "夜里看列表不刺眼", () => s.DimThumbs, v => s.DimThumbs = v);
         var p = Ui.Card(box, "滑动流畅度");
         Toggle(p, "列表渲染优化", "屏幕外的卡片不渲染、去掉骨架闪烁；排版异常时可关闭", () => s.PerfCss, v => s.PerfCss = v);
-        p.Children.Add(Ui.Row("快捷键", "F11 全屏，Esc 退出全屏，F5 刷新，Alt + ← / → 后退 / 前进，Ctrl + , 设置", null));
+        var k = Ui.Card(box, "键盘与鼠标");
+        Toggle(k, "右键视频卡片弹出快捷菜单", "稍后观看、不感兴趣、本地隐藏、不再显示此频道；触屏长按也是它", () => s.LongPress, v => s.LongPress = v);
+        var grid = new Grid { Margin = new Thickness(0, 6, 0, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < Desktop.Shortcuts.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var keys = Ui.Text(Desktop.Shortcuts[i].keys, 13.5, true);
+            keys.Margin = new Thickness(0, 5, 12, 5);
+            var what = Ui.Sub(Desktop.Shortcuts[i].what);
+            what.Margin = new Thickness(0, 6, 0, 5);
+            Grid.SetRow(keys, i);
+            Grid.SetRow(what, i);
+            Grid.SetColumn(what, 1);
+            grid.Children.Add(keys);
+            grid.Children.Add(what);
+        }
+        k.Children.Add(grid);
     }
 
     // ===================== 5. 数据与更新 =====================

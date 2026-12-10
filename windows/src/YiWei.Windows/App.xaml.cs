@@ -10,8 +10,10 @@ public partial class App : Application
     public static string Version { get; } =
         (Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    private Mutex? single;
-    private EventWaitHandle? showSignal;
+    private SingleInstance? single;
+
+    /// <summary>Started by <see cref="Restart"/> (the app recovered from a crashed browser process) and when.</summary>
+    public static bool StartedByRestart { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -24,30 +26,31 @@ public partial class App : Application
         {
             if (args[i] == "--data-dir" && i + 1 < args.Count) Paths.Override(args[++i]);
             else if (args[i] == "--smoke" && i + 1 < args.Count) smoke = new SmokeRun(args[++i]);
-            else if (args[i].StartsWith("http", StringComparison.OrdinalIgnoreCase)) url = YouTubeUrls.ToMobile(args[i]) ?? (Uri.TryCreate(args[i], UriKind.Absolute, out var u) && YouTubeUrls.IsYouTubeHost(u.Host) ? args[i] : null);
+            else if (args[i] == "--tour") SmokeRun.TourWanted = true;
+            else if (args[i] == "--restart") StartedByRestart = true;
+            else url ??= InstanceMessage.FromArgument(args[i]);
         }
+
+        // every exception that would otherwise vanish goes to the local log (win-v1.0.2)
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Diag.Log("crash", "fatal: " + ex.ExceptionObject); Diag.Flush(); };
+        TaskScheduler.UnobservedTaskException += (_, ex) => { Diag.Log("task", ex.Exception.ToString()); ex.SetObserved(); };
 
         if (smoke == null)
         {
-            // one window: a second start brings the first to the front (after an update the old one is still closing)
-            single = new Mutex(true, @"Local\YiWei.Windows.Single", out bool first);
-            if (!first && args.Contains("--updated"))
+            // one window: a second start brings the first to the front and hands it its YouTube link
+            single = new SingleInstance(args.Contains("--updated") || StartedByRestart);
+            if (!single.IsFirst)
             {
-                try { first = single.WaitOne(TimeSpan.FromSeconds(15)); } catch (AbandonedMutexException) { first = true; }
-            }
-            if (!first)
-            {
-                try { EventWaitHandle.OpenExisting(@"Local\YiWei.Windows.Show").Set(); } catch (WaitHandleCannotBeOpenedException) { }
+                SingleInstance.HandOver(url);
                 Shutdown();
                 return;
             }
-            showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\YiWei.Windows.Show");
-            var t = new Thread(() =>
+            single.Listen(link => Dispatcher.BeginInvoke(() =>
             {
-                while (showSignal.WaitOne())
-                    Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.ShowFromOtherInstance());
-            }) { IsBackground = true, Name = "show-signal" };
-            t.Start();
+                if (MainWindow is not MainWindow w) return;
+                w.ShowFromOtherInstance();
+                if (link != null) w.OpenLink(link);
+            }));
             Updater.Cleanup();
         }
 
@@ -57,7 +60,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) =>
         {
             Diag.Log("crash", ex.Exception.ToString());
-            smoke?.Done(1, "unhandled: " + ex.Exception.Message);
+            smoke?.Done(1, "unhandled: " + ex.Exception.GetType().Name + ": " + ex.Exception.Message);
             ex.Handled = smoke == null;   // keep running; the smoke run reports and exits
         };
         var settings = Settings.Load(Paths.SettingsFile);
@@ -66,9 +69,23 @@ public partial class App : Application
         w.Show();
     }
 
+    /// <summary>The browser process died: start the app again on <paramref name="url"/> (it waits for this one to close) and quit.</summary>
+    public static void Restart(string? url)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(Paths.Exe) { UseShellExecute = false };
+            psi.ArgumentList.Add("--restart");
+            if (url != null) psi.ArgumentList.Add(url);
+            Process.Start(psi);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Diag.Log("restart", e.Message); return; }
+        Current.Shutdown();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
-        try { single?.ReleaseMutex(); } catch (ApplicationException) { }
+        single?.Dispose();
         Diag.Flush();
         base.OnExit(e);
     }

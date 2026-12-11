@@ -156,6 +156,34 @@ jobs:
           print('bridge ok: %d methods in %s' % (len(want), hits[0]))
           PY
 
+      - name: Launcher icon is the transparent legacy PNG, no adaptive icon (v1.36.1)
+        run: |
+          AAPT2=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 | sort -V | tail -1)
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$AAPT2" dump badging "$APK" | grep -E "^application:|application-icon" | tee icon-badging.txt
+          "$AAPT2" dump resources "$APK" > icon-res.txt
+          awk '/^ *resource /{keep = ($NF=="mipmap/app_icon" || $NF=="mipmap/app_icon_round")} keep' icon-res.txt | tee icon-entries.txt
+          [ -s icon-entries.txt ] || { echo "mipmap/app_icon not found in the resource table"; exit 1; }
+          # every app_icon / app_icon_round value must be a PNG; an .xml value (adaptive-icon) or anydpi fails
+          if grep -E "anydpi|\.xml" icon-entries.txt; then echo "adaptive icon is back"; exit 1; fi
+          for f in $(unzip -Z1 "$APK" | grep -E '^res/.*\.xml$'); do
+            if unzip -p "$APK" "$f" | { strings -a; } | grep -q "adaptive-icon" || unzip -p "$APK" "$f" | strings -a -el | grep -q "adaptive-icon"; then echo "adaptive-icon in $f"; exit 1; fi
+          done
+          python3 - "$APK" <<'PY'
+          import re, sys, zipfile, struct
+          z = zipfile.ZipFile(sys.argv[1])
+          files = re.findall(r'\(file\)\s+(\S+\.png)', open('icon-entries.txt').read())
+          if len(files) < 10: sys.exit('expected 5 densities x 2 legacy PNGs, got %s' % files)
+          for name in files:
+              b = z.read(name)
+              assert b[:8] == b'\x89PNG\r\n\x1a\n', name
+              w, h, depth, ctype = struct.unpack('>IIBB', b[16:26])
+              alpha = ctype in (4, 6) or b'tRNS' in b
+              print(name, '%dx%d' % (w, h), 'colour type', ctype, 'alpha' if alpha else 'NO ALPHA')
+              if w != h or w not in (48, 72, 96, 144, 192) or not alpha: sys.exit('bad launcher PNG ' + name)
+          print('launcher icon: %d transparent legacy PNGs, no adaptive icon' % len(files))
+          PY
+
       - name: Keep the R8 mapping (422) – decodes crash stacks from the diagnostics log
         uses: actions/upload-artifact@v4
         with:

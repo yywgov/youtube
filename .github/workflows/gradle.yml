@@ -167,7 +167,7 @@ jobs:
           # every app_icon / app_icon_round value must be a PNG; an .xml value (adaptive-icon) or anydpi fails
           if grep -E "anydpi|\.xml" icon-entries.txt; then echo "adaptive icon is back"; exit 1; fi
           for f in $(unzip -Z1 "$APK" | grep -E '^res/.*\.xml$'); do
-            if unzip -p "$APK" "$f" | { strings -a; } | grep -q "adaptive-icon" || unzip -p "$APK" "$f" | strings -a -el | grep -q "adaptive-icon"; then echo "adaptive-icon in $f"; exit 1; fi
+            if unzip -p "$APK" "$f" | strings -a | grep "adaptive-icon" >/dev/null || unzip -p "$APK" "$f" | strings -a -el | grep "adaptive-icon" >/dev/null; then echo "adaptive-icon in $f"; exit 1; fi
           done
           python3 - "$APK" <<'PY'
           import re, sys, zipfile, struct

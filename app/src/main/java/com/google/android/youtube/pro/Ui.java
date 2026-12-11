@@ -30,13 +30,16 @@ public final class Ui {
      * ACCENT_INK is the only red used for text, icons and dots on dark surfaces (6.7:1 on black).
      */
     public static final int DEFAULT_ACCENT = 0xFFC8102E;
-    public static final int ACCENT_PRESSED = 0xFFA60D26;
     public static final int ACCENT_INK = 0xFFFF5468;
     public static final int ACCENT_TINT = 0x38C8102E;
+    // v1.36 (U1): the launcher icon's lit red, as a static top-to-bottom gradient on brand-red fills.
+    // White label text stays ≥ 4.9:1 at the lightest stop. Drawn once, no per-frame cost.
+    public static final int ACCENT_HI = 0xFFDC1C38, ACCENT_LO = 0xFFA80B30;
+    public static final int ACCENT_PRESSED_HI = 0xFFB8122F, ACCENT_PRESSED_LO = 0xFF8C0640;
     // (350) every native colour comes from here; a contract test keeps literals out of other classes
     public static final int SNACK = 0xFF2A2A2A;       // snack bar background (v1.26, same as the injected #ytl-sb)
-    public static final int HANDLE = 0xFF5F5F5F;      // drag handle on sheets
-    public static final int HINT = 0xFF777777;        // input hint text
+    public static final int HANDLE = 0xFF6E6E6E;      // drag handle on sheets (v1.36: ≥ 3:1 on the sheet, was #5F5F5F)
+    public static final int HINT = 0xFF969696;        // input hint text (v1.36: ≥ 4.5:1 on surface 3, was #777777)
     public static final int BLACK_HINT = 0xFF9E9E9E;  // text on the black screen, ≈7:1 on black (377)
     public static final int OVERLAY_PILL = 0xB0000000; // translucent pill (touch lock, fullscreen moon)
     public static final int SWITCH_OFF = 0xFF8A8A8A;   // M3 off outline + knob
@@ -46,7 +49,7 @@ public final class Ui {
     // three surface levels (v1.24, DESIGN.md): card / sheet / control, pure black and dark
     public static final int SURFACE_1_BLACK = 0xFF121212, SURFACE_2_BLACK = 0xFF1A1A1A, SURFACE_3_BLACK = 0xFF262626;
     public static final int SURFACE_1_DARK = 0xFF1C1C1C, SURFACE_2_DARK = 0xFF212121, SURFACE_3_DARK = 0xFF2E2E2E;
-    public static final int TEXT_TERTIARY = 0xFF7C7C7C;   // version line, chevrons (4.8:1 on black)
+    public static final int TEXT_TERTIARY = 0xFF8E8E8E;   // version line, chevrons (v1.36: ≥ 4.9:1 on every surface 1/2, was #7C7C7C)
     public static final int STATUS_NOTE = 0xFFE9B8BF;     // explanation line on the red status card
     public static final int ACCENT_LINE = 0x24FF5468;     // 14 % bright-red outline of the status card
     public static final int HAIRLINE = 0x14FFFFFF;        // 8 % white
@@ -155,6 +158,45 @@ public final class Ui {
         return ACCENT_INK;
     }
 
+    /**
+     * Brand-red fill (v1.36, U1): with the brand red the icon's lit-from-above gradient, a colour the user
+     * picked stays flat. A static drawable: costs the same to draw as the flat colour it replaces.
+     */
+    public static GradientDrawable accentFill(Context c, float radiusPx, boolean pressed) {
+        int fill = accent(c);
+        if (fill != DEFAULT_ACCENT) return round(pressed ? mix(fill, BLACK, 0.18f) : fill, radiusPx);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                pressed ? new int[]{ACCENT_PRESSED_HI, ACCENT_PRESSED_LO} : new int[]{ACCENT_HI, DEFAULT_ACCENT, ACCENT_LO});
+        g.setCornerRadius(radiusPx);
+        return g;
+    }
+
+    /**
+     * The launcher icon as the home screen shows it on a launcher that does not mask (v1.36, U9): the visible
+     * 72 dp middle of the transparent foreground layer. PackageManager.loadIcon would return the adaptive icon,
+     * which AdaptiveIconDrawable fills with black under its mask, so the app draws the bare artwork itself.
+     */
+    public static android.graphics.drawable.Drawable appIcon(Context c) {
+        try {
+            android.graphics.Bitmap fg = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher_fg);
+            if (fg != null) {
+                int n = fg.getWidth(), m = Math.round(n * 18f / 108f);
+                android.graphics.Bitmap mid = android.graphics.Bitmap.createBitmap(fg, m, m, n - 2 * m, n - 2 * m);
+                return new android.graphics.drawable.BitmapDrawable(c.getResources(), mid);
+            }
+        } catch (Throwable ignored) {}
+        return c.getApplicationInfo().loadIcon(c.getPackageManager());
+    }
+
+    /** Same red, left to right (progress bars): lit start, deep end. */
+    public static GradientDrawable accentFillH(Context c, float radiusPx) {
+        int fill = accent(c);
+        if (fill != DEFAULT_ACCENT) return round(fill, radiusPx);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{ACCENT_HI, DEFAULT_ACCENT, ACCENT_LO});
+        g.setCornerRadius(radiusPx);
+        return g;
+    }
+
     // ---- haptics (372) ----
     public static final int HAPTIC_TAP = 0, HAPTIC_CONFIRM = 1, HAPTIC_REJECT = 2, HAPTIC_LONG = 3;
 
@@ -241,8 +283,8 @@ public final class Ui {
             b.setBackground(new Glass.Surface(c, fill, 0xFF, dp(c, 24), false, true));   // red glass, light follows the finger
         } else {
             android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-            bg.addState(new int[]{android.R.attr.state_pressed}, round(fill == DEFAULT_ACCENT ? ACCENT_PRESSED : fill, dp(c, 24)));
-            bg.addState(new int[]{}, round(fill, dp(c, 24)));
+            bg.addState(new int[]{android.R.attr.state_pressed}, accentFill(c, dp(c, 24), true));   // v1.36 gradient (U1)
+            bg.addState(new int[]{}, accentFill(c, dp(c, 24), false));
             b.setBackground(bg);
         }
         pressScale(b);
@@ -295,7 +337,7 @@ public final class Ui {
     /** Group title over a card (v1.24): label-medium, secondary grey, no accent; far from the card above, near its own. */
     public static TextView title(Context c, CharSequence s) {
         TextView t = text(c, s, LABEL_M, TEXT_2);
-        t.setPadding(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 8));
+        t.setPadding(dp(c, 32), dp(c, 20), dp(c, 32), dp(c, 8));   // v1.36 (U4): lines up with the row text and footnotes
         heading(t);
         return t;
     }
@@ -773,7 +815,7 @@ public final class Ui {
             final LinearLayout l = new LinearLayout(a);
             l.setOrientation(LinearLayout.HORIZONTAL);
             l.setGravity(Gravity.CENTER_VERTICAL);
-            l.setPadding(dp(a, 24), dp(a, 12), dp(a, 20), dp(a, 12));
+            l.setPadding(dp(a, 24), dp(a, 12), dp(a, 24), dp(a, 12));
             l.setMinimumHeight(dp(a, r.sub() == null ? 56 : 64));
             LinearLayout texts = new LinearLayout(a);
             texts.setOrientation(LinearLayout.VERTICAL);
@@ -834,10 +876,16 @@ public final class Ui {
         android.widget.Button cancel = textButton(a, "取消");
         cancel.setTextColor(TEXT_2);
         cancel.setOnClickListener(v -> d.dismiss());
-        android.widget.Button ok = textButton(a, primaryLabel);
+        // v1.36 (U7): the main action is the same filled red pill as on every sheet
+        android.widget.Button ok = filledButton(a, primaryLabel);
+        ok.setPadding(dp(a, 24), 0, dp(a, 24), 0);
         ok.setOnClickListener(v -> { if (!d.isShowing()) return; d.dismiss(); if (primary != null) primary.run(); });
+        row.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(a, 16), dp(a, 16), dp(a, 24), 0);
         row.addView(cancel);
-        row.addView(ok);
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(-2, dp(a, 48));
+        okp.leftMargin = dp(a, 8);
+        row.addView(ok, okp);
         box.addView(row);
         d.setContentView(box);
         Window w = d.getWindow();
@@ -944,7 +992,7 @@ public final class Ui {
             LinearLayout l = new LinearLayout(a);
             l.setOrientation(LinearLayout.HORIZONTAL);
             l.setGravity(Gravity.CENTER_VERTICAL);
-            l.setPadding(dp(a, 24), dp(a, 8), dp(a, 20), dp(a, 8));
+            l.setPadding(dp(a, 24), dp(a, 8), dp(a, 24), dp(a, 8));
             l.setMinimumHeight(dp(a, 56));
             if (swatches != null && i < swatches.length) {
                 View dot = new View(a);
@@ -993,9 +1041,8 @@ public final class Ui {
                 sw.setShowText(false);
                 return;
             }
-            int acc = accent(c);
             android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
-            GradientDrawable on = round(acc, dp(c, 16));
+            GradientDrawable on = accentFill(c, dp(c, 16), false);   // v1.36 gradient (U1)
             on.setSize(dp(c, 52), dp(c, 32));
             GradientDrawable off = round(0x00000000, dp(c, 16));
             off.setStroke(dp(c, 2), SWITCH_OFF);

@@ -299,7 +299,7 @@ public final class Updater {
         row.setPadding(dp(a, 24), dp(a, 4), dp(a, 24), dp(a, 16));
         try {
             android.widget.ImageView ic = new android.widget.ImageView(a);
-            ic.setImageDrawable(a.getApplicationInfo().loadIcon(a.getPackageManager()));
+            ic.setImageDrawable(Ui.appIcon(a));   // bare icon B, no black plate (v1.36)
             ic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(a, 56), dp(a, 56));
             ip.rightMargin = dp(a, 16);
@@ -326,7 +326,7 @@ public final class Updater {
         LinearLayout b = new LinearLayout(a);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
-        b.setBackground(Glass.control(a, Ui.chipBg(a), dp(a, 10), false));
+        b.setBackground(Glass.control(a, Ui.chipBg(a), dp(a, 12), false));   // v1.36 (U4): 12 dp like chips
         b.addView(Ui.text(a, caption, Ui.CAPTION, Ui.TEXT_2));
         TextView v = Ui.text(a, value, Ui.LABEL_M, Ui.TEXT);
         Ui.tnum(v);
@@ -542,7 +542,7 @@ public final class Updater {
         bar.setIndeterminate(r.apkSize <= 0);
         // 6 dp round-ended bar: surface-3 track, brand-red fill
         android.graphics.drawable.ClipDrawable fill = new android.graphics.drawable.ClipDrawable(
-                Ui.round(Ui.accent(a), dp(a, 3)), android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+                Ui.accentFillH(a, dp(a, 3)), android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
         android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
                 new android.graphics.drawable.Drawable[]{Ui.round(Ui.chipBg(a), dp(a, 3)), fill});
         ld.setId(0, android.R.id.background);

@@ -148,7 +148,7 @@ public final class PlayerTools {
             TextView t = segs.get(i);
             boolean on = Math.abs((Double) t.getTag() - r) < 0.001;
             if (on) lensAt = i;
-            if (lensBar == null) t.setBackground(on ? Ui.round(Ui.accent(a), dp(8)) : null);
+            if (lensBar == null) t.setBackground(on ? Ui.accentFill(a, dp(8), false) : null);   // v1.36 gradient (U1)
             t.setTextColor(on ? Ui.WHITE : Ui.TEXT);
             if (android.os.Build.VERSION.SDK_INT >= 30) t.setStateDescription(on ? "已选中" : "未选中");
             t.setContentDescription(t.getText() + " 倍速");

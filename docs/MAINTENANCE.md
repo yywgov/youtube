@@ -69,11 +69,14 @@
 ## 界面设计系统（v1.23–v1.27 重设计）
 - 颜色只写在 `Ui.java`：品牌红填充 `DEFAULT_ACCENT #C8102E`，深底上的红色文字/图标/小红点 `ACCENT_INK #FF5468`；表面三级 `surface()` / `sheetBg()` / `chipBg()`。旧默认蓝 `#2F6BFF` 视同品牌红（`Logic.isDefaultAccent`），`accent` key 不改名。
 - 字号用 `Ui.Type`（TITLE_L/TITLE_M/BODY_L/BODY_M/LABEL_L/LABEL_M/CAPTION/NUMERAL），只用 400/500；会变的数字 `Ui.tnum`。
-- 图标：`node tools/icons/gen-icons.mjs` 从 `tools/icons/kubai/`（Kubai Icons，MIT）和 `tools/icons/material/`（Material Symbols Rounded，Apache-2.0）生成 drawable；顶栏两个注入按钮的 path 也由它打印。启动器图标不在此脚本。
+- 图标：`node tools/icons/gen-icons.mjs` 从 `tools/icons/kubai/`（Kubai Icons，MIT）和 `tools/icons/material/`（Material Symbols Rounded，Apache-2.0）生成 drawable；顶栏两个注入按钮的 path 也由它打印。启动器图标不在此脚本（见下一条）。
+- 启动器图标（v1.36 起）：**图标 B「折纸飘带播放键」**（用户 2026-12-11 选定），透明底、不规则形状。源与生成脚本在维护环境 `/workspace/work/icon-irregular/`（`render.py` 的 `cand_B` 是唯一画法，`build_icon.py` 从 2048px 渲染重新导出）：`mipmap-*/ic_launcher_fg.png`（自适应前景，108dp，不透明部分在 33dp 半径安全区内、阴影在 36dp 内）、`mipmap-*/app_icon(_round).png`（传统 48dp 透明）、`drawable/ic_launcher_monochrome.xml`（同轮廓切成三个折面）、`docs/icon.png`。`mipmap-anydpi-v26/app_icon(_round).xml` 背景层是 `@android:color/transparent`：不强制遮罩的桌面显示裸三角，强制遮罩的桌面遮罩碰不到图形。注意：AOSP 的 `AdaptiveIconDrawable` 合成前先填黑，所以 Launcher3（Pixel）等按系统画法遮罩的桌面会显示「黑色圆片 + 红色三角」（API 34 模拟器实测），只有自己拆层/不遮罩的桌面才是裸三角；App 内的图标一律用 `Ui.appIcon`（取前景层中间 72dp），不要用 `loadIcon`。不要再加回 `ic_launcher_bg` / `icon_bg`；`tests/js/v136.test.js` 守着尺寸、透明角和安全区。通知小图标 `ic_stat_yiwei` 仍为白色圆角三角（未改）。
 - 弹层：`Ui.sheet`（`Ui.Sheet` 是 Dialog，dismiss 带退出动画、可拖动关闭）；确认 `Ui.confirmSheet`、表单 `Ui.formSheet`、多开关 `Ui.switchSheet`、多行编辑 `Ui.dialog`。不要为界面新开 Activity（onStop 会影响后台播放）。
 - 动效：只动 transform/opacity，曲线 `Ui.easeOut()/drawer()`，时长常量在 Ui；`Prefs.animationsOff()` 时全部为 0。信息流和滚动不加动画。
 - v1.28：弹层退出动画期间吞掉触摸（双击只执行一次），`Ui.dismissAll` 在 Activity 销毁时关闭弹层，旋转后弹层宽度跟随（`Logic.sheetWidthPx`）；播放工具不会叠开两个；更新同一时间只下载一个；播放唤醒锁每 30 分钟续期（`Logic.wakeRenewMs`）。诊断页三个「复制…记录」并为「复制完整日志」。注入 CSS 里自有控件的按压/减少动效/省电规则由一张列表生成（`own`），不要再手写重复规则；SVG 线性图标统一用 `lineIcon()`（02-helpers）。
 - v1.29：刷新后首页「新视频」红点（`markNew`，与最近 3 次刷新首屏比较，跟随「下拉刷新」里的刷新提示开关，无新 key；localStorage 仍是 ytl_home_hist）；登录自己掉了时一条提示条（JS `loginLostCheck` + localStorage `ytl_was_in`，桥方法 `loginLost`；打开过 /logout 或 Google Logout 页 10 分钟内不提示，`Logic.isSignOutUrl`）。
+
+- v1.36：视觉打磨（清单 docs/ui-polish-2026-12.md，U1–U10）。品牌红填充一律用 `Ui.accentFill`（竖向静态渐变 #DC1C38→#C8102E→#A80B30，按下 #B8122F→#8C0640）/ `Ui.accentFillH`（进度条），自选强调色仍平涂；`ACCENT_PRESSED` 已删。`TEXT_TERTIARY` #8E8E8E、`HINT` #969696、`HANDLE` #6E6E6E（对比度由 v136 测试按 WCAG 计算）。分组标题左距 32dp（= 行文字），设置行左右 16dp，弹层行左右 24dp，提示条 16dp 圆角，触控区 ≥ 48dp（全屏播放工具按钮 48dp + 4dp 内缩）。
 
 ## 液态玻璃（v1.34）
 - 开关：设置 → 外观与交互 →「界面效果：液态玻璃 / 简洁」，key `glassUi`（布尔，默认开，新增 key 已登记 PrefsModel 与契约测试）。实际生效 = `Prefs.glassOn()`：开关开 且 系统没关动画 且 不在省电模式；否则原生和网页都退回 v1.33 的简洁样式。jsConfig 里 `glass` 是生效值，页面据此设 `html[data-ytl-glass]`。

@@ -1037,7 +1037,7 @@ public class MainActivity extends Activity {
     private android.graphics.drawable.Drawable snackBg() {
         snackGlass = Glass.on(this);
         if (snackGlass) return new Glass.Surface(this, Ui.SNACK, Ui.GLASS_ALPHA_SNACK, dp(16), false, false);
-        android.graphics.drawable.GradientDrawable sbg = Ui.round(Ui.SNACK, dp(12));
+        android.graphics.drawable.GradientDrawable sbg = Ui.round(Ui.SNACK, dp(16));   // v1.36 (U5): same 16 dp as the glass bar
         sbg.setStroke(Math.max(1, dp(1)), Ui.HAIRLINE);
         return sbg;
     }
@@ -1224,7 +1224,7 @@ public class MainActivity extends Activity {
             final TextView label = new TextView(this);
             label.setText("已锁定，长按 1.5 秒解锁");
             label.setTextColor(Ui.TEXT);
-            label.setTextSize(13);
+            Ui.style(label, Ui.LABEL_M);   // v1.36 (U6): the type scale instead of a bare 13 sp
             pill.addView(label);
             FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
             pp.topMargin = safeTop() + dp(12);   // below the punch hole / status bar (389)
@@ -1359,7 +1359,7 @@ public class MainActivity extends Activity {
             LinearLayout sb = new LinearLayout(this);
             sb.setOrientation(LinearLayout.HORIZONTAL);
             sb.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            // v1.26: #2A2A2A, 12 dp corners, 1 dp hairline, shadow (it floats over any picture)
+            // v1.26: #2A2A2A, 1 dp hairline, shadow (it floats over any picture); v1.36: 16 dp corners
             sb.setPadding(dp(16), dp(2), dp(4), dp(2));
             sb.setMinimumHeight(dp(52));
             sb.setBackground(snackBg());
@@ -1594,12 +1594,14 @@ public class MainActivity extends Activity {
         try {
             android.widget.ImageButton b = new android.widget.ImageButton(this);
             b.setImageResource(R.drawable.ic_tune_white);
-            b.setBackground(Glass.tinted(this, Glass.on(this) ? Ui.GLASS_PILL : Ui.OVERLAY_PILL, Ui.GLASS_PILL >>> 24, dp(20), true));
+            // v1.36 (U8): 48 dp touch target, the visible pill stays 40 dp (4 dp transparent inset)
+            b.setBackground(new android.graphics.drawable.InsetDrawable(
+                    Glass.tinted(this, Glass.on(this) ? Ui.GLASS_PILL : Ui.OVERLAY_PILL, Ui.GLASS_PILL >>> 24, dp(20), true), dp(4)));
             Ui.pressScale(b);
             b.setContentDescription("播放工具");
             b.setOnClickListener(v -> { MAIN.removeCallbacks(hideFsTools); openTools(); });
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(40), dp(40), android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
-            lp.topMargin = dp(12);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.topMargin = dp(8);
             b.setVisibility(View.GONE);
             decor().addView(b, lp);
             fsTools = b;
@@ -1614,9 +1616,9 @@ public class MainActivity extends Activity {
         if (fsTools == null || chrome == null || !chrome.isFullscreen() || lockView != null || blackView != null) return;
         // keep clear of a centred punch-hole camera in portrait fullscreen (cutout area is drawn into)
         try {
-            int top = dp(12);
+            int top = dp(8);   // 48 dp target with a 4 dp inset: the pill itself still starts 12 dp down (v1.36)
             android.view.WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
-            if (wi != null && wi.getDisplayCutout() != null) top = Math.max(top, wi.getDisplayCutout().getSafeInsetTop() + dp(8));
+            if (wi != null && wi.getDisplayCutout() != null) top = Math.max(top, wi.getDisplayCutout().getSafeInsetTop() + dp(4));
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fsTools.getLayoutParams();
             if (lp.topMargin != top) { lp.topMargin = top; fsTools.setLayoutParams(lp); }
         } catch (Throwable ignored) {}

@@ -699,7 +699,7 @@ public class SettingsPage {
     private void logsPage() {
         page("关于与诊断", box -> {
             LinearLayout c = card(box);
-            c.addView(row(a.getString(R.string.app_name) + " " + version(), "个人自用的精简 YouTube 客户端，包名 " + a.getPackageName(), null));
+            c.addView(appRow());   // v1.36 (U9): the launcher icon in front of the name line
             c.addView(row("WebView", MainActivity.webViewVersion(a), null));
             // background playback (v1.15): read-only, no guidance; the foreground media service and its
             // wake / Wi-Fi locks are what keep playback going with the screen off
@@ -886,7 +886,7 @@ public class SettingsPage {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(dp(Ui.ROW_MIN_DP));
-        l.setPadding(dp(16), dp(12), dp(12), dp(12));
+        l.setPadding(dp(16), dp(12), dp(16), dp(12));   // v1.36 (U4): same inset both sides
         return l;
     }
 
@@ -900,6 +900,26 @@ public class SettingsPage {
             t.setMinimumHeight(dp(Ui.ROW_SUB_DP - 24));   // a row with an explanation is at least 64 dp
         }
         return t;
+    }
+
+    /** About page head row: the launcher icon (48 dp, transparent, as on the home screen), name + version, package. */
+    private View appRow() {
+        String title = a.getString(R.string.app_name) + " " + version();
+        String sub = "个人自用的精简 YouTube 客户端，包名 " + a.getPackageName();
+        LinearLayout l = baseRow();
+        try {
+            android.widget.ImageView iv = new android.widget.ImageView(a);
+            iv.setImageDrawable(Ui.appIcon(a));
+            iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(48), dp(48));
+            ip.rightMargin = dp(12);
+            l.addView(iv, ip);
+        } catch (Throwable ignored) {}
+        TextView s = Ui.text(a, sub, Ui.BODY_M, Ui.TEXT_2);
+        Ui.tnum(s);
+        l.addView(texts(title, s), new LinearLayout.LayoutParams(0, -2, 1f));
+        l.setContentDescription(title + "，" + sub);
+        return l;
     }
 
     private View row(String title, String sub, View.OnClickListener click) {

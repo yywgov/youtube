@@ -44,53 +44,31 @@ function png(file) {
   return { w, h, alpha: (x, y) => out[(y * w + x) * 4 + 3] };
 }
 
-function maxRadius(img, minAlpha) {
-  const c = (img.w - 1) / 2;
-  let r = 0;
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (img.alpha(x, y) > minAlpha) r = Math.max(r, Math.hypot(x - c, y - c));
-  return r;
-}
-
-test('v1.36 icon: adaptive icon has a transparent background, the B foreground and a monochrome layer', () => {
-  for (const f of ['app_icon.xml', 'app_icon_round.xml']) {
-    const x = fs.readFileSync(path.join(RES, 'mipmap-anydpi-v26', f), 'utf8');
-    assert.match(x, /<background android:drawable="@android:color\/transparent" \/>/);
-    assert.match(x, /<foreground android:drawable="@mipmap\/ic_launcher_fg" \/>/);
-    assert.match(x, /<monochrome android:drawable="@drawable\/ic_launcher_monochrome" \/>/);
-  }
-  assert.ok(!fs.existsSync(path.join(RES, 'drawable/ic_launcher_bg.xml')), 'old red tile background is gone');
-  assert.ok(!/icon_bg/.test(fs.readFileSync(path.join(RES, 'values/colors.xml'), 'utf8')));
+// v1.36.1: the adaptive layers are gone (ColorOS filled the transparent background black, user 2026-12-12);
+// launchers use the transparent legacy PNGs directly. Legacy checks stay here, the rest is in v1361.test.js.
+test('v1.36 icon: legacy PNGs at every density, transparent, artwork with a margin', () => {
   const man = fs.readFileSync(path.join(ROOT, 'app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(man, /android:icon="@mipmap\/app_icon"/);
   assert.match(man, /android:roundIcon="@mipmap\/app_icon_round"/);
-});
-
-test('v1.36 icon: every density, transparent corners, artwork inside the 66 dp safe zone', () => {
+  assert.ok(!fs.existsSync(path.join(RES, 'drawable/ic_launcher_bg.xml')), 'old red tile background is gone');
+  assert.ok(!/icon_bg/.test(fs.readFileSync(path.join(RES, 'values/colors.xml'), 'utf8')));
   for (const [d, k] of Object.entries(DENS)) {
-    const fg = png(path.join(RES, `mipmap-${d}`, 'ic_launcher_fg.png'));
-    assert.equal(fg.w, Math.round(108 * k), d);
-    assert.equal(fg.h, fg.w);
-    for (const [x, y] of [[0, 0], [fg.w - 1, 0], [0, fg.h - 1], [fg.w - 1, fg.h - 1], [Math.floor(fg.w / 2), 0]]) assert.equal(fg.alpha(x, y), 0, d + ' corner');
-    const dp = fg.w / 108;
-    assert.ok(maxRadius(fg, 127) / dp <= 33.5, d + ' opaque part within the 33 dp safe radius');
-    assert.ok(maxRadius(fg, 5) / dp <= 36.5, d + ' shadow within the 72 dp visible circle');
-    assert.ok(maxRadius(fg, 127) / dp >= 30, d + ' drawn large (fills the safe zone)');
     for (const name of ['app_icon.png', 'app_icon_round.png']) {
       const lg = png(path.join(RES, `mipmap-${d}`, name));
       assert.equal(lg.w, Math.round(48 * k), d + ' ' + name);
-      assert.equal(lg.alpha(0, 0), 0, d + ' ' + name + ' transparent');
-      assert.equal(lg.alpha(lg.w - 1, lg.h - 1), 0);
+      assert.equal(lg.h, lg.w);
+      for (const [x, y] of [[0, 0], [lg.w - 1, 0], [0, lg.h - 1], [lg.w - 1, lg.h - 1]]) assert.equal(lg.alpha(x, y), 0, d + ' ' + name + ' corner');
+      // nothing touches the edge (not cut), opaque part keeps >= 1.5 dp clear on every side
+      let x0 = lg.w, y0 = lg.h, x1 = -1, y1 = -1, edge = 0;
+      for (let y = 0; y < lg.h; y++) for (let x = 0; x < lg.w; x++) {
+        const al = lg.alpha(x, y);
+        if ((x === 0 || y === 0 || x === lg.w - 1 || y === lg.h - 1) && al > 2) edge++;   // the soft shadow's last 1/255 tail may reach the bottom row
+        if (al > 127) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      }
+      assert.equal(edge, 0, d + ' ' + name + ' touches the edge');
+      for (const m of [x0, y0, lg.w - 1 - x1, lg.h - 1 - y1]) assert.ok(m >= 1.5 * k, d + ' ' + name + ' margin ' + m);
+      assert.ok((x1 - x0) / lg.w >= 0.7, d + ' drawn large');
     }
-  }
-});
-
-test('v1.36 icon: monochrome is the B silhouette in three facets, inside the safe zone', () => {
-  const x = fs.readFileSync(path.join(RES, 'drawable/ic_launcher_monochrome.xml'), 'utf8');
-  assert.match(x, /android:viewportWidth="108"/);
-  const paths = [...x.matchAll(/pathData="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(paths.length, 3);
-  for (const p of paths) for (const m of p.matchAll(/([\d.]+),([\d.]+)/g)) {
-    assert.ok(Math.hypot(+m[1] - 54, +m[2] - 54) <= 33.5, 'point ' + m[0] + ' outside the safe zone');
   }
 });
 
@@ -128,8 +106,9 @@ test('v1.36 polish: brand-red fills are static gradients, a picked colour stays 
 test('v1.36 icon in the app: drawn bare (no black adaptive plate) in the update sheet and on the about page', () => {
   const u = read('Ui.java');
   const f = u.slice(u.indexOf('public static android.graphics.drawable.Drawable appIcon('), u.indexOf('/** Same red, left to right'));
-  assert.match(f, /R\.mipmap\.ic_launcher_fg/);
-  assert.match(f, /18f \/ 108f/);
+  assert.match(f, /R\.mipmap\.app_icon,/);
+  assert.match(f, /DENSITY_XXXHIGH/);
+  assert.match(u, /LEGACY_PAD = 61f \* 72f \/ \(48f \* 81f\)/);
   assert.match(read('Updater.java'), /ic\.setImageDrawable\(Ui\.appIcon\(a\)\)/);
   assert.match(read('SettingsPage.java'), /iv\.setImageDrawable\(Ui\.appIcon\(a\)\)/);
   assert.doesNotMatch(read('Updater.java') + read('SettingsPage.java'), /loadIcon\(/);

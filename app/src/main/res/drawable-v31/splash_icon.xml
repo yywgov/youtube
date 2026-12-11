@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.1: Android 12+ splash icon. The splash treats a non-adaptive icon as a 108 dp foreground layer and clips
+     it with the system mask, so the 48 dp legacy PNG is inset to the size the v1.36.0 adaptive foreground had
+     (artwork unit 81 dp of 108 -> legacy canvas 48*81/61 = 63.7 of 108, inset (108-63.7)/2/108 = 20.5% a side). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/app_icon"
+    android:inset="20.5%" />

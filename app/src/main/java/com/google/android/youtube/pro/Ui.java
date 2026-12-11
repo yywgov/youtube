@@ -172,21 +172,29 @@ public final class Ui {
     }
 
     /**
-     * The launcher icon as the home screen shows it on a launcher that does not mask (v1.36, U9): the visible
-     * 72 dp middle of the transparent foreground layer. PackageManager.loadIcon would return the adaptive icon,
-     * which AdaptiveIconDrawable fills with black under its mask, so the app draws the bare artwork itself.
+     * The launcher icon as the in-app head rows show it (v1.36 U9, v1.36.1): the transparent legacy PNG (there is no
+     * adaptive icon since v1.36.1), taken at xxxhdpi for sharpness and padded so the artwork keeps the v1.36.0 size
+     * (one artwork unit = 61 dp of the 48 dp legacy canvas, 81 dp of the old 72 dp view: canvas x 61*72/(48*81)).
      */
     public static android.graphics.drawable.Drawable appIcon(Context c) {
         try {
-            android.graphics.Bitmap fg = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher_fg);
-            if (fg != null) {
-                int n = fg.getWidth(), m = Math.round(n * 18f / 108f);
-                android.graphics.Bitmap mid = android.graphics.Bitmap.createBitmap(fg, m, m, n - 2 * m, n - 2 * m);
-                return new android.graphics.drawable.BitmapDrawable(c.getResources(), mid);
+            android.graphics.drawable.Drawable d = c.getResources().getDrawableForDensity(R.mipmap.app_icon,
+                    android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
+            if (d instanceof android.graphics.drawable.BitmapDrawable) {
+                android.graphics.Bitmap lg = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                int n = lg.getWidth(), s = Math.round(n * LEGACY_PAD);
+                android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+                new android.graphics.Canvas(out).drawBitmap(lg, (s - n) / 2f, (s - lg.getHeight()) / 2f,
+                        new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+                return new android.graphics.drawable.BitmapDrawable(c.getResources(), out);
             }
+            if (d != null) return d;
         } catch (Throwable ignored) {}
         return c.getApplicationInfo().loadIcon(c.getPackageManager());
     }
+
+    /** Legacy canvas -> in-app icon canvas, so the artwork is as large as in v1.36.0 (61*72 / (48*81)). */
+    static final float LEGACY_PAD = 61f * 72f / (48f * 81f);
 
     /** Same red, left to right (progress bars): lit start, deep end. */
     public static GradientDrawable accentFillH(Context c, float radiusPx) {

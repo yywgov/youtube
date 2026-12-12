@@ -44,16 +44,15 @@ function png(file) {
   return { w, h, alpha: (x, y) => out[(y * w + x) * 4 + 3] };
 }
 
-// v1.36.1: the adaptive layers are gone (ColorOS filled the transparent background black, user 2026-12-12);
-// launchers use the transparent legacy PNGs directly. Legacy checks stay here, the rest is in v1361.test.js.
-test('v1.36 icon: legacy PNGs at every density, transparent, artwork with a margin', () => {
+// v1.36.2: legacy PNGs are the white plate + triangle again (adaptive icon is back, see v1362.test.js); the
+// transparent 1.36.1 PNG lives on as app_icon_bare (in-app icon, splash). Every one is RGBA with a clear margin.
+test('v1.36 icon: legacy and bare PNGs at every density, transparent corners, artwork with a margin', () => {
   const man = fs.readFileSync(path.join(ROOT, 'app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(man, /android:icon="@mipmap\/app_icon"/);
   assert.match(man, /android:roundIcon="@mipmap\/app_icon_round"/);
   assert.ok(!fs.existsSync(path.join(RES, 'drawable/ic_launcher_bg.xml')), 'old red tile background is gone');
-  assert.ok(!/icon_bg/.test(fs.readFileSync(path.join(RES, 'values/colors.xml'), 'utf8')));
   for (const [d, k] of Object.entries(DENS)) {
-    for (const name of ['app_icon.png', 'app_icon_round.png']) {
+    for (const name of ['app_icon.png', 'app_icon_round.png', 'app_icon_bare.png']) {
       const lg = png(path.join(RES, `mipmap-${d}`, name));
       assert.equal(lg.w, Math.round(48 * k), d + ' ' + name);
       assert.equal(lg.h, lg.w);
@@ -103,10 +102,10 @@ test('v1.36 polish: brand-red fills are static gradients, a picked colour stays 
   assert.match(read('PlayerTools.java'), /Ui\.accentFill\(a, dp\(8\), false\)/);
 });
 
-test('v1.36 icon in the app: drawn bare (no black adaptive plate) in the update sheet and on the about page', () => {
+test('v1.36 icon in the app: drawn bare (no plate) in the update sheet and on the about page', () => {
   const u = read('Ui.java');
   const f = u.slice(u.indexOf('public static android.graphics.drawable.Drawable appIcon('), u.indexOf('/** Same red, left to right'));
-  assert.match(f, /R\.mipmap\.app_icon,/);
+  assert.match(f, /R\.mipmap\.app_icon_bare,/);
   assert.match(f, /DENSITY_XXXHIGH/);
   assert.match(u, /LEGACY_PAD = 61f \* 72f \/ \(48f \* 81f\)/);
   assert.match(read('Updater.java'), /ic\.setImageDrawable\(Ui\.appIcon\(a\)\)/);

@@ -172,13 +172,14 @@ public final class Ui {
     }
 
     /**
-     * The launcher icon as the in-app head rows show it (v1.36 U9, v1.36.1): the transparent legacy PNG (there is no
-     * adaptive icon since v1.36.1), taken at xxxhdpi for sharpness and padded so the artwork keeps the v1.36.0 size
+     * The launcher icon as the in-app head rows show it (v1.36 U9, v1.36.1, v1.36.2): the bare transparent PNG
+     * (mipmap/app_icon_bare = the 1.36.1 legacy PNG; since v1.36.2 the launcher icon itself sits on a white plate),
+     * taken at xxxhdpi for sharpness and padded so the artwork keeps the v1.36.0 size
      * (one artwork unit = 61 dp of the 48 dp legacy canvas, 81 dp of the old 72 dp view: canvas x 61*72/(48*81)).
      */
     public static android.graphics.drawable.Drawable appIcon(Context c) {
         try {
-            android.graphics.drawable.Drawable d = c.getResources().getDrawableForDensity(R.mipmap.app_icon,
+            android.graphics.drawable.Drawable d = c.getResources().getDrawableForDensity(R.mipmap.app_icon_bare,
                     android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
             if (d instanceof android.graphics.drawable.BitmapDrawable) {
                 android.graphics.Bitmap lg = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();

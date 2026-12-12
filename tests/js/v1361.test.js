@@ -1,6 +1,6 @@
 'use strict';
-// v1.36.1: no adaptive icon. ColorOS (user's OPPO Find X7 Ultra) masked the transparent background layer black,
-// so the launchers now get the transparent legacy PNG (irregular triangle) directly. Read as files.
+// v1.36.1: no adaptive icon (ColorOS masked the transparent background layer black). v1.36.2 replaced that with a
+// white adaptive background (v1362.test.js); the splash inset and the 1.36.1 changelog stay. Read as files.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -18,24 +18,15 @@ function walk(dir, out = []) {
   return out;
 }
 
-test('v1.36.1 icon: no adaptive-icon definition or adaptive-only layer is left', () => {
-  assert.deepEqual(fs.readdirSync(RES).filter((d) => /anydpi/.test(d)), [], 'no mipmap-anydpi-* folders');
-  const files = walk(SRC);
-  for (const f of files.filter((x) => /\.xml$/.test(x))) {
-    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /<adaptive-icon|<monochrome/, f);
-  }
-  for (const f of files) assert.doesNotMatch(path.basename(f), /^ic_launcher_(fg|bg|monochrome|foreground|background)\./, f);
-  for (const f of files.filter((x) => /\.(java|xml)$/.test(x))) {
-    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /ic_launcher_(fg|bg|monochrome)/, f);
-  }
-});
+// v1.36.2 brought the adaptive icon back with a white background layer: the old 'no adaptive icon' test moved
+// to v1362.test.js as the opposite rule.
 
 test('v1.36.1 icon: Android 12+ splash insets the legacy PNG to the old safe-zone size', () => {
   const st = fs.readFileSync(path.join(RES, 'values-v31/styles.xml'), 'utf8');
   assert.match(st, /windowSplashScreenAnimatedIcon">@drawable\/splash_icon</);
   const x = fs.readFileSync(path.join(RES, 'drawable-v31/splash_icon.xml'), 'utf8');
   assert.match(x, /<inset /);
-  assert.match(x, /android:drawable="@mipmap\/app_icon"/);
+  assert.match(x, /android:drawable="@mipmap\/app_icon_bare"/);   // v1.36.2: the bare PNG, never the white plate
   const pct = +x.match(/android:inset="([\d.]+)%"/)[1];
   assert.ok(Math.abs(pct - ((108 - 48 * 81 / 61) / 2 / 108) * 100) < 0.2, 'inset ' + pct);
 });

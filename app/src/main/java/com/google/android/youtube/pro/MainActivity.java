@@ -165,12 +165,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // v1.37 cold start: the certificate check the first page's TLS handshake needs is warmed up while the WebView is created
+        if (savedInstanceState == null) warmTls();
         Diag.init(this);
         Prefs.migrate(this);   // settings schema (226): idempotent, never blocks the start
         WatchPageFilter.init(this);   // one ad-key list with the page script (279)
         if (webViewVersion.isEmpty()) webViewVersion = webViewVersion(this);
         current = new WeakReference<>(this);
         setContentView(R.layout.main);
+        if (savedInstanceState == null) coldWebViewAt = sinceProcessStart();
         swipe = findViewById(R.id.swipe);
         web = findViewById(R.id.web);
         applyStartColors();   // pure black from the first frame with AMOLED (v1.15), before the page reports its colour
@@ -199,11 +202,61 @@ public class MainActivity extends Activity {
             coldStart = false;
             Diag.log("renderer", "restored " + (isPlayerUrl(startUrl) ? "video" : "page"));
         }
+        if (savedInstanceState == null) coldLoadAt = sinceProcessStart();
         web.loadUrl(startUrl);
         registerPowerSave();
         MAIN.postDelayed(this::askPermissionsOnce, 1500);
         // the rest waits for the first page (261): one after another, a second apart
         MAIN.postDelayed(startupRun, 8000);   // no page finished (offline): run anyway
+    }
+
+    // ---- cold start (v1.37) ----
+    /** Host of the first page; the warm-up handshake goes there and nowhere else. */
+    static final String WARM_HOST = "m.youtube.com";
+    /** Milliseconds after process start: TLS warm-up done (-1 = not run / failed). For the diagnostics line only. */
+    private static volatile long tlsWarmAt = -1;
+    private long coldLoadAt = -1, coldWebViewAt = -1;
+    private boolean coldLogged = false;
+
+    /**
+     * Cold start (v1.37): in a fresh process the first HTTPS handshake spends hundreds of milliseconds setting up the
+     * system certificate check (measured on an API 34 emulator: TLS ~580 ms of the ~960 ms between loadUrl and the
+     * first byte of the home page). One TLS handshake to the same host on a background thread while the WebView is
+     * still being created does that set-up early: TLS of the page's own connection went to ~320 ms, first byte and
+     * first paint ~0.2 s sooner. Handshake only: no HTTP request is sent, the socket is closed right after; 3 s
+     * timeouts; any failure is ignored and the page connects exactly as before. Own daemon thread, so a slow network
+     * never holds up the shared network pool.
+     */
+    private static void warmTls() {
+        try {
+            Thread t = new Thread(() -> {
+                java.net.Socket raw = new java.net.Socket();
+                try {
+                    raw.connect(new java.net.InetSocketAddress(WARM_HOST, 443), 3000);
+                    raw.setSoTimeout(3000);
+                    javax.net.ssl.SSLSocket s = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory)
+                            javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(raw, WARM_HOST, 443, true);
+                    try { s.startHandshake(); } finally { s.close(); }
+                    tlsWarmAt = sinceProcessStart();
+                } catch (Throwable ignored) {
+                    try { raw.close(); } catch (Throwable ignored2) {}
+                }
+            }, "ytl-warm-tls");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable ignored) {}
+    }
+
+    static long sinceProcessStart() {
+        return android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime();
+    }
+
+    /** One diagnostics line per cold start (v1.37), so a report shows where the start-up time went on the phone. */
+    private void logColdStart() {
+        if (coldLogged || coldLoadAt < 0) return;
+        coldLogged = true;
+        Diag.log("startup", "cold: webview " + coldWebViewAt + " ms, loadUrl " + coldLoadAt + " ms, first paint "
+                + sinceProcessStart() + " ms, tls warm-up " + (tlsWarmAt < 0 ? "-" : tlsWarmAt + " ms") + " (since process start)");
     }
 
     // ---- cold start queue (261) ----
@@ -509,6 +562,7 @@ public class MainActivity extends Activity {
 
     /** First paint of the new page (253): the HTTP cache comes back on right away. */
     public void onPageCommitVisible() {
+        if (!coldLogged) logColdStart();
         if (noCacheLoad) restoreCacheMode();
     }
 

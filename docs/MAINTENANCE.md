@@ -88,3 +88,13 @@
 - 网页：`01-rules.js` 末尾 glass 段（顶栏、底栏、播放器按钮、YouTube 底部菜单、#ytl-sb/#ytl-chips/#ytl-empty/顶栏按钮），`backdrop-filter: saturate() blur()` 只出现在 `html[data-ytl-glass]` 下（v134 测试会拦），视频本身不加任何滤镜；YouTube 元素按压用 `scale` 属性不覆盖它自己的 transform。底栏透镜 `placeLens`（15-login-theme.js 15b），只在选中项/项数/宽度变化时读一次布局；手指高光 `glassDown`（只在按住玻璃按钮时每帧一次 rAF）。浅色网页有一套浅色玻璃变量。未做 SVG feDisplacementMap 折射（无法在真机确认 WebView 性能）。
 - v1.35 加固：`Glass.rampBlur` 带代际号（`cancelBlur`），新一轮渐变或弹层关闭会作废还在排队的旧步骤（防止打开中途关闭时模糊被晚到的步骤调回去）；弹层/对话框在 Android 12+ 用 `Glass.watchBlur` 监听系统跨窗口模糊开关，被系统关掉时本体换成更不透明的模拟值、遮罩换回普通浓度，关闭时 `unwatchBlur`；`MainActivity.onResume` 发现「移除动画」/玻璃生效状态变了就重发 `ytl.cfg`（省电已有广播）；开关旋钮高光改为缓存单位渐变+矩阵，不再每帧 new Shader。契约测试 tests/js/v135.test.js。v1.35 起 CI 发版时把 APK 的 SHA-256 追加到 Release 说明末尾（`SHA-256（YiWei-X.Y.Z.apk）：…`），`Logic.cleanNotes` 会去掉这一行，App 内「本次更新」不显示（V135Test）。
 - **v1.35.1 性能热修（用户真机反馈「更新后非常卡顿，播放也卡顿」，OPPO Find X7 Ultra 120Hz）**：网页端彻底不再模糊/不加动效——删掉所有 `backdrop-filter`、底栏滑动透镜 `#ytl-lens`/`placeLens`、手指高光 `glassDown`（rAF）、`--ytl-spring`/`springLinear`、YouTube 底部菜单与 #ytl-sb/#ytl-chips/#ytl-empty 的玻璃样式；`html[data-ytl-glass]` 下只剩纯色半透明顶栏/底栏（不模糊）和播放器按钮的纯色半透明圆底（无模糊、无阴影、无过渡）。「界面效果」默认改为「简洁」（`PrefsModel.defBool(glassUi)=false`），`prefsSchema` 升到 4：升级时删除已存的 glassUi 一次（回到默认简洁），之后用户再选液态玻璃会保留。液态玻璃仍可选，但只影响原生控件；原生窗口模糊只在弹层/对话框打开期间生效。WebView 层类型、渲染优先级、video 元素样式、PlaybackService 在 v1.34/v1.35 都没动过（已核对）。契约测试 tests/js/v1351.test.js（页面样式表不许出现 backdrop-filter/blur(/will-change/透镜/弹簧，玻璃规则不许 transition/transform/filter，播放器按钮无阴影）+ JUnit V1351Test。**以后不要在网页端加 backdrop-filter、持续动画或叠在视频上的滤镜。**
+
+## 冷启动（v1.37）
+- 冷启动路径：`onCreate` → `warmTls()`（后台线程 `ytl-warm-tls` 与 m.youtube.com 做一次 TLS 握手，只握手不发请求，3 秒超时）→ `setContentView`（系统 WebView 初始化，模拟器上 ~150–400 ms，App 省不掉）→ `setupWebView`（注册 document-start 脚本）→ `loadUrl`。
+  更新检查、远程规则、通知权限、「本次更新」都在首页 `onPageFinished` 之后由 `runStartupQueue` 逐个跑（v1.15/261），不要挪回 `onCreate`。
+- 2026-12 模拟器实测（API 34，WebView 113，未登录空首页）：loadUrl→html 首字节 ~0.7–1.0 s，其中 TLS 阶段 ~0.2–0.6 s（新进程的证书校验初始化）是最大的一段；DNS ~30–60 ms；服务器等待 ~80–120 ms；
+  html→FCP ~2–2.5 s 是 YouTube 自己的脚本渲染。注入脚本同步执行（未压缩 ~100 ms 级，发布包是压缩版、更小）和 DOMContentLoaded 回调（~50–80 ms）对 FCP 的影响在测量噪声内。
+- 试过但没收益、没上的：DNS 预解析（WebView 的 DNS 本来就只有几十毫秒）；只在本地初始化 TrustManager/证书库而不握手（TLS 阶段不变）；把 loadUrl 提前（setContentView 到 loadUrl 只有 ~20 ms）。
+- 守护测试 `tests/js/v137.test.js`：预热只在新启动、在创建 WebView 之前、只连 WARM_HOST、有超时、不发请求、自己的守护线程；onCreate 里只有一次 loadUrl、不清缓存/cookie、没有网络任务。
+- 诊断日志每次冷启动写一行 `[startup] cold: webview … loadUrl … first paint … tls warm-up …`（从进程启动算），真机问题报告里可直接看到各段耗时。
+- 测量方法：临时分支上的工作流给同一份代码打计时探针（Java 时间点 + Navigation/Paint/LCP + 脚本分段 mark），模拟器上 `am force-stop` / `am start -W` 交替测 A/B，每组丢弃装后首启，多轮取中位数。探针和工作流不进 main。

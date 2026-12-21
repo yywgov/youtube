@@ -232,4 +232,41 @@ public final class Logic {
         double e = Math.exp(-z * w * t);
         return (float) (1 - e * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)));
     }
+
+    /**
+     * Ad-free player params (v1.37), the same value the page script puts into player requests
+     * (src/js/07-ad-removal.js NOAD_PARAMS; a contract test keeps them equal). Remote rules can
+     * replace it ("" = off).
+     */
+    public static final String NOAD_PARAMS = "eAFgAQ";
+
+    /** A remote playerParams value is acceptable: short, URL- and JSON-safe ("" allowed = off). */
+    public static boolean validPlayerParams(String p) {
+        return p != null && p.matches("[A-Za-z0-9_-]{0,40}");
+    }
+
+    /**
+     * The URL the native watch-page fetch asks for (v1.37): a youtube.com /watch link with its
+     * pp= set to the ad-free player params, so the player response inside the page comes without
+     * ad slots. Anything else, or params "" / invalid, comes back unchanged.
+     */
+    public static String watchFetchUrl(String url, String params) {
+        if (url == null || params == null || params.isEmpty() || !validPlayerParams(params)) return url;
+        int q = url.indexOf('?');
+        String head = q < 0 ? url : url.substring(0, q);
+        if (!head.matches("https://(m\\.|www\\.)?youtube\\.com/watch")) return url;
+        String query = q < 0 ? "" : url.substring(q + 1);
+        String frag = "";
+        int h = query.indexOf('#');
+        if (h >= 0) { frag = query.substring(h); query = query.substring(0, h); }
+        StringBuilder b = new StringBuilder();
+        for (String part : query.split("&")) {
+            if (part.isEmpty() || part.startsWith("pp=") || part.equals("pp")) continue;
+            if (b.length() > 0) b.append('&');
+            b.append(part);
+        }
+        if (b.length() > 0) b.append('&');
+        b.append("pp=").append(params);
+        return head + "?" + b + frag;
+    }
 }

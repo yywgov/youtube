@@ -30,6 +30,13 @@ public final class WatchPageFilter {
     private static volatile String[] adKeys = AD_KEYS_BUILTIN;
     private static volatile String adKeysJson = "[]";
 
+    /**
+     * Ad-free player params for the page this filter fetches (v1.37): sent as pp= so the player
+     * response inside the HTML has no ad slots (no ad-slot backoff before the first frame). The
+     * WebView keeps the URL it asked for. Remote rules can replace or clear it (RemoteRules).
+     */
+    public static volatile String playerParams = com.google.android.youtube.pro.Logic.NOAD_PARAMS;
+
     /** User agent the WebView uses (set by MainActivity), used if the request lacks one. */
     public static volatile String userAgent = null;
 
@@ -97,7 +104,7 @@ public final class WatchPageFilter {
         boolean streaming = false;
         long t0 = System.currentTimeMillis();
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
+            c = (HttpURLConnection) new URL(com.google.android.youtube.pro.Logic.watchFetchUrl(url, playerParams)).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(8000);
             c.setReadTimeout(8000);   // was 15 s (246): on a bad network the WebView's own load starts sooner

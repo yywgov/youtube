@@ -29,6 +29,9 @@
     prune: prune, lenById: function () { return lenById; }, lenMismatch: lenMismatch, adNow: adNow,
     cleanUrl: cleanUrl, cleanText: cleanText, retryOnce: retryOnce, nav: nav, selfCheck: selfCheck,
     guard: guard, worthChecking: worthChecking, PRUNE_URL: PRUNE_URL, domPass: domPass,
+    // v1.37: request side (ad-free player params) and the streamed ad-key rename for fetch
+    noAdRequest: noAdRequest, playerParams: playerParams, reqStats: function () { return reqStats; },
+    renameChunk: renameChunk, stripText: stripText, NOAD_PARAMS: NOAD_PARAMS,
     observing: function () { return !!mo; }, observerRoot: function () { return moRoot; },
     segments: function () { return segments; },
     prefQuality: prefQuality, ruleMode: ruleMode, wantAutonav: wantAutonav, sameChannelLink: sameChannelLink,

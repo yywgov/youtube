@@ -130,6 +130,8 @@
       }).slice(0, 10);
       if (ch.length >= 2) r.chips = ch;
     }
+    // player request params (v1.37): replaces the built-in ad-free value; "" turns the request side off
+    if (typeof rr.playerParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.playerParams)) r.playerParams = rr.playerParams;
     // extra words for the text matchers (382): plain words only, appended, never replacing
     if (rr.text && typeof rr.text === 'object') {
       r.text = {};
@@ -1032,6 +1034,47 @@
     JSON.parse = hookedParse;
   } catch (e) { report('json-hook', e); }
 
+  /* ---------- request side (v1.37): ask for a player without ads ----------
+   * Deleting the ad keys from a reply that already has ad slots is not enough: the video server
+   * was told about the slot too, and it holds the first media bytes back for about 80 % of the
+   * ad's length (SABR backoff) – a black player for 4–24 s after every tap. The player request
+   * (/youtubei/v1/player, and the playerRequest inside get_watch) carries a params field; with the
+   * ad-free value the reply comes without ad slots, so there is no backoff. The value is set where
+   * the page builds the body (JSON.stringify), before YouTube gzips it. The response-side removal
+   * above stays as it was. Remote rules can replace the value or turn this off ("" = off). */
+  var NOAD_PARAMS = 'eAFgAQ';
+  function playerParams() {
+    return typeof remote.playerParams === 'string' ? remote.playerParams : NOAD_PARAMS;
+  }
+  var reqStats = { set: 0 };
+  /** The player request inside a body the page is about to send: /player is {context, videoId,
+   * playbackContext, …}; get_watch is {context, playerRequest: {videoId, playbackContext, …}, watchNextRequest}. */
+  function playerReqOf(o) {
+    if (!o.context || typeof o.context !== 'object') return null;
+    var pr = o.playerRequest && typeof o.playerRequest === 'object' ? o.playerRequest : o;
+    return typeof pr.videoId === 'string' && pr.playbackContext && typeof pr.playbackContext === 'object' ? pr : null;
+  }
+  function noAdRequest(o) {
+    var pr = playerReqOf(o);
+    if (!pr) return false;
+    var p = playerParams();
+    if (!p || pr.params === p) return false;
+    pr.params = p;
+    reqStats.set++;
+    return true;
+  }
+  try {
+    var _stringify = JSON.stringify;
+    var hookedStringify = function (v) {
+      if (v && typeof v === 'object' && (v.playbackContext || v.playerRequest)) {
+        try { noAdRequest(v); } catch (e) { report('noad-req', e); }
+      }
+      return _stringify.apply(this, arguments);
+    };
+    hookedStringify.__ytl = true;
+    JSON.stringify = hookedStringify;
+  } catch (e) { report('stringify-hook', e); }
+
   var iprHooked = false;
   try {
     var _ipr;
@@ -1045,6 +1088,63 @@
 
   function urlOf(input) {
     try { return typeof input === 'string' ? input : (input && input.url) || String(input || ''); } catch (e) { return ''; }
+  }
+  function bareHeaders(res) {
+    var h = new Headers(res.headers);
+    h.delete('content-length');
+    h.delete('content-encoding');
+    return h;
+  }
+  function copyMeta(res, r2) {
+    try {
+      Object.defineProperty(r2, 'url', { value: res.url });
+      Object.defineProperty(r2, 'redirected', { value: res.redirected });
+    } catch (e) {}
+    return r2;
+  }
+  /* Ad keys renamed in a text stream (v1.37), the same rename as stripText. Only a tail that could
+   * still become a quoted ad key ("adSl… at the very end) waits for the next chunk; everything else
+   * goes out at once, so the player part of get_watch reaches the page as soon as it arrives. */
+  var AD_QUOTED = AD_KEYS.map(function (k) { return '"' + k + '"'; });
+  var AD_MAXLEN = 0;
+  for (var am = 0; am < AD_QUOTED.length; am++) AD_MAXLEN = Math.max(AD_MAXLEN, AD_QUOTED[am].length);
+  function couldBeKey(tail) {
+    for (var i = 0; i < AD_QUOTED.length; i++) if (AD_QUOTED[i].lastIndexOf(tail, 0) === 0) return true;
+    return false;
+  }
+  function renameChunk(s, last) {
+    var cut = s.length;
+    if (!last) {
+      for (var p = Math.max(0, s.length - (AD_MAXLEN - 1)); p < s.length; p++) {
+        if (s.charCodeAt(p) === 34 && couldBeKey(s.slice(p))) { cut = p; break; }
+      }
+      if (cut < s.length && AD_TEST.test(s)) {
+        // a complete key the cut would split (its closing quote is the held one) goes out whole
+        var re = new RegExp(AD_SUB.source, 'g'), m;
+        while ((m = re.exec(s))) if (m.index < cut && m.index + m[0].length > cut) cut = m.index + m[0].length;
+      }
+    }
+    return { out: s.slice(0, cut).replace(AD_SUB, '"$1_ytl"'), rest: s.slice(cut) };
+  }
+  function renamedStream(res) {
+    try {
+      if (!res.body || typeof TransformStream === 'undefined' || typeof TextDecoder === 'undefined' ||
+          typeof TextEncoder === 'undefined' || typeof res.body.pipeThrough !== 'function') return null;
+      var dec = new TextDecoder(), enc = new TextEncoder(), carry = '';
+      var ts = new TransformStream({
+        transform: function (chunk, ctl) {
+          var r = renameChunk(carry + dec.decode(chunk, { stream: true }), false);
+          carry = r.rest;
+          if (r.out) ctl.enqueue(enc.encode(r.out));
+        },
+        flush: function (ctl) {
+          var r = renameChunk(carry + dec.decode(), true);
+          carry = '';
+          if (r.out) ctl.enqueue(enc.encode(r.out));
+        }
+      });
+      return copyMeta(res, new Response(res.body.pipeThrough(ts), { status: res.status, statusText: res.statusText, headers: bareHeaders(res) }));
+    } catch (e) { report('fetch-stream', e); return null; }
   }
   var fetchHooked = false;
   try {
@@ -1064,17 +1164,14 @@
         if (!PRUNE_URL.test(urlOf(input))) return p;
         return p.then(function (res) {
           if (!res || !res.ok) return res;
+          // v1.37: handed to the page as soon as the headers are in, the body renamed while it
+          // streams (get_watch sends the small player response first, the big watch-next data
+          // after it; waiting for the whole text held the player back until the last byte)
+          var r2 = renamedStream(res);
+          if (r2) return r2;
           return _rText.call(res.clone()).then(function (t) {
             if (!AD_TEST.test(t)) return res;
-            var h = new Headers(res.headers);
-            h.delete('content-length');
-            h.delete('content-encoding');
-            var r2 = new Response(t.replace(AD_SUB, '"$1_ytl"'), { status: res.status, statusText: res.statusText, headers: h });
-            try {
-              Object.defineProperty(r2, 'url', { value: res.url });
-              Object.defineProperty(r2, 'redirected', { value: res.redirected });
-            } catch (e) {}
-            return r2;
+            return copyMeta(res, new Response(t.replace(AD_SUB, '"$1_ytl"'), { status: res.status, statusText: res.statusText, headers: bareHeaders(res) }));
           }, function () { return res; });
         });
       };
@@ -3054,6 +3151,9 @@
     prune: prune, lenById: function () { return lenById; }, lenMismatch: lenMismatch, adNow: adNow,
     cleanUrl: cleanUrl, cleanText: cleanText, retryOnce: retryOnce, nav: nav, selfCheck: selfCheck,
     guard: guard, worthChecking: worthChecking, PRUNE_URL: PRUNE_URL, domPass: domPass,
+    // v1.37: request side (ad-free player params) and the streamed ad-key rename for fetch
+    noAdRequest: noAdRequest, playerParams: playerParams, reqStats: function () { return reqStats; },
+    renameChunk: renameChunk, stripText: stripText, NOAD_PARAMS: NOAD_PARAMS,
     observing: function () { return !!mo; }, observerRoot: function () { return moRoot; },
     segments: function () { return segments; },
     prefQuality: prefQuality, ruleMode: ruleMode, wantAutonav: wantAutonav, sameChannelLink: sameChannelLink,

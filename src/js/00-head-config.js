@@ -130,6 +130,8 @@
       }).slice(0, 10);
       if (ch.length >= 2) r.chips = ch;
     }
+    // player request params (v1.37): replaces the built-in ad-free value; "" turns the request side off
+    if (typeof rr.playerParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.playerParams)) r.playerParams = rr.playerParams;
     // extra words for the text matchers (382): plain words only, appended, never replacing
     if (rr.text && typeof rr.text === 'object') {
       r.text = {};

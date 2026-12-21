@@ -57,7 +57,20 @@ public final class RemoteRules {
         }
         cache = s;
         applyBlockPaths(s);
+        applyPlayerParams(s);
         return s;
+    }
+
+    /** Player params for the native watch-page fetch (v1.37): the rules' playerParams when valid, else built in. */
+    private static void applyPlayerParams(String body) {
+        String p = Logic.NOAD_PARAMS;
+        try {
+            if (body != null && !body.isEmpty()) {
+                JSONObject o = new JSONObject(body);
+                if (o.has("playerParams") && Logic.validPlayerParams(o.optString("playerParams", null))) p = o.getString("playerParams");
+            }
+        } catch (Exception ignored) {}
+        com.google.android.youtube.pro.webview.WatchPageFilter.playerParams = p;
     }
 
     /** Extra network block paths (278) from verified rules, "" clears them. */
@@ -135,6 +148,7 @@ public final class RemoteRules {
                     if (!tmp.renameTo(new File(c.getFilesDir(), FILE))) throw new Exception("保存失败");
                     cache = body;
                     applyBlockPaths(body);
+                    applyPlayerParams(body);
                     // straight into the page (288): selectors and texts apply now, no reload needed
                     final String fresh = body;
                     MAIN.post(() -> MainActivity.js("window.ytl&&ytl.remote&&ytl.remote(" + JSONObject.quote(fresh) + ")"));
@@ -209,6 +223,8 @@ public final class RemoteRules {
                     if (!(x instanceof String) || !Logic.validBlockPath((String) x)) return "拦截路径不允许：" + x;
                 }
             }
+            // optional player params (v1.37): short and URL-safe; "" turns the ad-free request off
+            if (o.has("playerParams") && !Logic.validPlayerParams(o.optString("playerParams", null))) return "playerParams 不符";
             // optional sponsored-card labels for the page's text fallback (285)
             JSONArray t = o.optJSONArray("adText");
             if (t != null) {

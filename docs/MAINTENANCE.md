@@ -95,8 +95,21 @@
   - 请求侧：`07-ad-removal.js` 钩 `JSON.stringify`，在页面序列化（YouTube 之后自己 gzip）之前把 player 请求的 `params` 设为 `NOAD_PARAMS = 'eAFgAQ'`。识别：/youtubei/v1/player 是 `{context, videoId, playbackContext}`；get_watch 是外层 `{context, playerRequest:{videoId, playbackContext}}`（`playerReqOf`，2877d1c 修过：get_watch 的 context 在外层）。回复侧去广告原样保留（第二道防线）。
   - 整页加载：`WatchPageFilter` 原生抓 /watch 时用 `Logic.watchFetchUrl` 把 `pp=` 设为同一值（WebView 地址栏的 URL 不变）。
   - fetch 钩子：`PRUNE_URL` 命中的回复改为 TransformStream 边收边改名（`renameChunk` 只扣住结尾可能是半个 `"adSl…` 的尾巴），get_watch 里先到的 player 部分不再等整包。
-  - 远程规则可选 `playerParams`（`[A-Za-z0-9_-]{0,40}`，空串 = 关闭请求侧；页面 `00-head-config.js` 与原生 `RemoteRules.applyPlayerParams` 两边都读）。YouTube 若让这个值失效/出错，优先改 rules.json 而不是发版。
+  - 远程规则可选 `playerParams`（`[A-Za-z0-9_-]{0,40}`，空串 = 关闭请求侧；页面 `00-head-config.js` 与原生 `RemoteRules.applyPlayerParams` 两边都读）。YouTube 若让这个值失效/出错，优先改 rules.json 而不是发版。**v1.38 起改读 `noAdParams`，`playerParams` 只给 1.37.0 用且必须一直保持 `""`（见下节）。**
   - Java 常量 `Logic.NOAD_PARAMS` 与脚本里的值由 v137 测试保持一致；测试 `tests/js/v137.test.js`、JUnit `V137Test`。
 - 发版前实测（2026-12-22，perf-cmp run4，5 台模拟器）：候选包 46/46 个 player/get_watch 请求带 eAFgAQ，回复 0/46 有广告位，0 次 backoff；点视频→画面前进中位数 2.8 s（n=7，1.7–6.7 s），同批 v1.36.2 为 19.8 s（14/14 分到广告位）。整页加载带 pp= 后 HTML 里没有广告键（v1.36.2 有、靠改名），无 backoff；整页加载/冷启动链接打开耗时与 v1.36.2 相当（不同批次，未见改善也未见变差）。模拟器上 LOGIN_REQUIRED（机房 IP 被要求登录）对新旧版本同样出现，与 params 无关。
 - 共用脚本：Windows 版下次构建也会带上这段（未单独在 Windows 上测）。
 - 测量方法：临时工作流 perf-cmp（见维护环境 /workspace/work/perfcmp/harness：cmp.py 通过 WebView DevTools 拦截 player/get_watch 请求体看 params、读回复里的广告键、解析 SABR 控制回复里的 backoff；推 `perf-cmp/<label>` 分支触发，结果推到 `perf-cmp-out-<label>-jN`，用完删分支）。
+
+## 播着播着没声音：eAFgAQ 带来的 muteOnStart（v1.38）
+- 现象（2026-12-23 用户 OPPO 真机，v1.37.0）：播着播着突然没声。
+- 根因：`eAFgAQ` 是 YouTube 首页静音预览用的播放上下文，服务器回复里会带 `playerConfig.audioConfig.muteOnStart: true`（brave-youtube-fix README「Keep your volume」一节有同样结论：只要用这个上下文就有该标志，去掉字段 12 也照样静音）。v1.37.0 只在 `'playing'` 时把元素 `v.muted=false` 一次（每个视频一次），播放器内部仍是静音状态，之后切清晰度/后台低画质/息屏/续播下一个时把静音重新写回元素 → 中途没声。
+- 止血（不发版）：rules.json v2 设 `playerParams: ""`（2026-12-23），1.37.0 一天内拉到后不再发无广告位请求（起播慢回 1.36 水平，但有声）。**这个键以后一直保持 `""`**，因为 1.37.0 不会去掉 muteOnStart。
+- 修法（v1.38.0）：
+  - `07-ad-removal.js`：请求侧记下改过 params 的 videoId（最近 30 个，`noteNoAd`）；`rebuildPR` 里 `unmuteStart` 只对这些视频、以及页面自己的第一份 `ytInitialPlayerResponse`（`firstPR`，即整页加载的观看页）删掉 `muteOnStart`。`YAHI…` 开头的 params（YouTube 首页静音预览）不改、不记。
+  - 原生：`WatchPageFilter` 带 `pp=` 抓观看页时，`Logic.watchRenameKeys` 在广告键之外加 `muteOnStart`（改名为 `muteOnStart_ytl`，流式与整读两条路径）。
+  - 声音保护（`11-player-events.js`，`unmuteMain`）：观看页主视频在播放中变成静音（`volumechange`）或以静音开始播放（`'playing'`，不再限每个视频一次），就用 `movie_player.unMute()` + `v.muted=false` 恢复。广告期间（`adMuted`/`adNow()`）不动；1.5 s 内有触摸/按键的静音算用户的，本视频不再动（`muteFix.user`）；每个视频最多 6 次；音量从不改（睡眠淡出、音量均衡用它）。日志 tag `unmute`。
+  - 远程规则键改名 `noAdParams`（`Logic.NOAD_RULE_KEY`），1.38 起不读 `playerParams`；`noAdParams: ""` = 关闭请求侧。
+  - 测试 `tests/js/v138.test.js`、JUnit `V138Test`；`v137.test.js` 的远程规则用例改为 `noAdParams`。
+- 证据（2026-12-23）：GitHub runner 上直接取 `m.youtube.com/watch?v=dQw4w9WgXcQ`，不带 pp 的 ytInitialPlayerResponse 的 audioConfig 没有 muteOnStart；带 `pp=eAFgAQ` 的有 `"muteOnStart": true`（其余字段相同）。临时工作流 probe（.probe/probe.py，已删）。
+- 模拟器长时间播放实测没做成：2026-12-23 runner 上的模拟器所有视频都是 LOGIN_REQUIRED（「登录以确认不是机器人」），1.36.2/1.37.0/候选包都一样放不出来；本机沙箱 IP 被 Google /sorry 拦截。所以「中途被重新静音」的具体触发点（换清晰度/后台/息屏/续播）是按机制推断，没有在播放中实测到。声音保护按「元素或播放器静音就恢复」写，不依赖具体触发点。音频测试脚本留在维护环境 /workspace/work/perfcmp/harness-audio/（audio.py：每 3 s 记 muted/volume/currentTime/webkitAudioDecodedByteCount/player.isMuted()/muteOnStart，前台→HOME→息屏→续播链），以后模拟器能播时可直接复用（推 `perf-cmp/<label>`）。

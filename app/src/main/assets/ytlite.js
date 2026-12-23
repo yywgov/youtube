@@ -131,7 +131,9 @@
       if (ch.length >= 2) r.chips = ch;
     }
     // player request params (v1.37): replaces the built-in ad-free value; "" turns the request side off
-    if (typeof rr.playerParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.playerParams)) r.playerParams = rr.playerParams;
+    // v1.38: read from "noAdParams" only. "playerParams" is what 1.37.0 reads, and the rules keep it ""
+    // so that 1.37.0 (which never strips muteOnStart) stays off; this version must not follow it
+    if (typeof rr.noAdParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.noAdParams)) r.noAdParams = rr.noAdParams;
     // extra words for the text matchers (382): plain words only, appended, never replacing
     if (rr.text && typeof rr.text === 'object') {
       r.text = {};
@@ -935,6 +937,7 @@
     }
     preconnectStream(o.streamingData);
     if (vd && vd.videoId) noteAudioTracks(vd.videoId, o.streamingData);
+    try { unmuteStart(o); } catch (e) { report('unmute-start', e); }
     return o;
   }
   /* channel of each video (310): from videoDetails.channelId and the microformat's owner URL */
@@ -1044,9 +1047,33 @@
    * above stays as it was. Remote rules can replace the value or turn this off ("" = off). */
   var NOAD_PARAMS = 'eAFgAQ';
   function playerParams() {
-    return typeof remote.playerParams === 'string' ? remote.playerParams : NOAD_PARAMS;
+    return typeof remote.noAdParams === 'string' ? remote.noAdParams : NOAD_PARAMS;
   }
-  var reqStats = { set: 0 };
+  var reqStats = { set: 0, preview: 0, unmuteStart: 0 };
+  /* v1.38 – the sound: the ad-free value is the context YouTube uses for its muted feed previews, so
+   * the reply carries playerConfig.audioConfig.muteOnStart: true. The player then keeps itself
+   * "muted" inside; the element was unmuted once on 'playing' (below), but the player puts its muted
+   * state back on the element later (a format switch, the background quality, the next video) and
+   * the sound is gone in the middle of a video. The flag is removed from the replies of the videos
+   * whose request we changed (and from the page's own first player response, never a preview). */
+  var noAdIds = {}, noAdList = [];
+  function noteNoAd(id) {
+    if (typeof id !== 'string' || !id || noAdIds[id]) return;
+    noAdIds[id] = true; noAdList.push(id);
+    if (noAdList.length > 30) delete noAdIds[noAdList.shift()];
+  }
+  var firstPR = false;      // set while the page's own ytInitialPlayerResponse goes through prune
+  function unmuteStart(o) {
+    var ac = o.playerConfig && o.playerConfig.audioConfig;
+    if (!ac || typeof ac !== 'object' || !ac.muteOnStart) return false;
+    var id = o.videoDetails && o.videoDetails.videoId;
+    if (!firstPR && !(id && noAdIds[id])) return false;
+    delete ac.muteOnStart;
+    reqStats.unmuteStart++;
+    return true;
+  }
+  // YouTube's own feed previews ("YAHI…" params) stay as they are: muted, and not ours to change
+  function isPreviewParams(v) { return typeof v === 'string' && v.lastIndexOf('YAHI', 0) === 0; }
   /** The player request inside a body the page is about to send: /player is {context, videoId,
    * playbackContext, …}; get_watch is {context, playerRequest: {videoId, playbackContext, …}, watchNextRequest}. */
   function playerReqOf(o) {
@@ -1058,7 +1085,10 @@
     var pr = playerReqOf(o);
     if (!pr) return false;
     var p = playerParams();
-    if (!p || pr.params === p) return false;
+    if (!p) return false;
+    if (isPreviewParams(pr.params)) { reqStats.preview++; return false; }
+    noteNoAd(pr.videoId);
+    if (pr.params === p) return false;
     pr.params = p;
     reqStats.set++;
     return true;
@@ -1081,7 +1111,7 @@
     Object.defineProperty(window, 'ytInitialPlayerResponse', {
       configurable: true,
       get: function () { return _ipr; },
-      set: function (v) { try { _ipr = prune(v); } catch (e) { _ipr = v; report('ipr', e); } }
+      set: function (v) { firstPR = true; try { _ipr = prune(v); } catch (e) { _ipr = v; report('ipr', e); } finally { firstPR = false; } }
     });
     iprHooked = true;
   } catch (e) { report('ipr-hook', e); }
@@ -1810,7 +1840,27 @@
     if (!(t.classList.contains('video-stream') || t === video())) return false;
     return isWatch() || !t.muted;
   }
-  var unmutedFor = '';
+  /* Sound guard (v1.38). m.youtube has no mute control on the watch page, so a muted main video there
+   * is not the user's doing: YouTube's muted-start flag, a state the player put back on the element
+   * after we unmuted it, or the ad fallback's mute left behind. Unmute through the player (so its own
+   * state agrees and it does not mute the element again) and the element. Never during an ad, never
+   * right after a touch/key (a mute the user did stays: muteBy), at most 6 times per video. Volume is
+   * never touched (sleep fade / volume levelling own it). */
+  var muteFix = { id: '', n: 0, user: false, total: 0 };
+  function muteFixFor(id) {
+    if (muteFix.id !== id) { muteFix.id = id; muteFix.n = 0; muteFix.user = false; }
+    return muteFix;
+  }
+  function unmuteMain(v, why) {
+    if (!v || !isWatch() || adMuted || adNow()) return false;
+    var f = muteFixFor(videoId() || curId);
+    if (f.user || f.n >= 6) return false;
+    var p = player(), did = false;
+    try { if (p && typeof p.isMuted === 'function' && p.isMuted() && typeof p.unMute === 'function') { p.unMute(); did = true; } } catch (e) {}
+    if (v.muted) { v.muted = false; did = true; }
+    if (did) { f.n++; muteFix.total++; log('unmute', why + ' ' + (videoId() || curId) + ' #' + f.n); }
+    return did;
+  }
   var lateNavFor = '';
 
   var bgFallbacks = 0, sbFetchTimer = 0;
@@ -1864,11 +1914,26 @@
     watchPlayer();
     if (adNow()) { skipAd(); return; }
     if (adMuted || adRate) skipAd();
-    // m.youtube sometimes starts autoplayed videos muted (YTPro had an unmute loop for this)
-    if (v.muted && isWatch() && unmutedFor !== curId) { unmutedFor = curId; v.muted = false; }
+    // m.youtube sometimes starts autoplayed videos muted (YTPro had an unmute loop for this); v1.38:
+    // through the player as well, and again whenever it plays muted (not once per video)
+    var pm = false;
+    try { var pl = player(); pm = !!(pl && typeof pl.isMuted === 'function' && pl.isMuted()); } catch (x) {}
+    if ((v.muted || pm) && isWatch()) unmuteMain(v, 'playing');
     onVideoStart(v);
     sendMeta();
     call('mediaState', 'playing', pos(v), v.playbackRate || 1);
+  });
+
+  on('volumechange', 'ev-volume', function (e) {
+    if (!isMain(e) || !isWatch()) return;
+    var v = e.target;
+    if (!v.muted) return;
+    var f = muteFixFor(videoId() || curId);
+    if (adMuted || adNow()) return;
+    // a mute right after a touch or key is the user's: leave this video muted
+    if (Date.now() - lastInput < 1500) { f.user = true; return; }
+    if (v.paused) return;       // 'playing' looks again when it starts
+    setTimeout(function () { if (v.muted && !v.paused) unmuteMain(v, 'volumechange'); }, 0);
   });
 
   on('pause', 'ev-pause', function (e) {
@@ -3154,6 +3219,8 @@
     // v1.37: request side (ad-free player params) and the streamed ad-key rename for fetch
     noAdRequest: noAdRequest, playerParams: playerParams, reqStats: function () { return reqStats; },
     renameChunk: renameChunk, stripText: stripText, NOAD_PARAMS: NOAD_PARAMS,
+    // v1.38: muted-start flag removal for the videos asked for ad-free, and the sound guard
+    unmuteStart: unmuteStart, noteNoAd: noteNoAd, unmuteMain: unmuteMain, muteFix: function () { return muteFix; },
     observing: function () { return !!mo; }, observerRoot: function () { return moRoot; },
     segments: function () { return segments; },
     prefQuality: prefQuality, ruleMode: ruleMode, wantAutonav: wantAutonav, sameChannelLink: sameChannelLink,

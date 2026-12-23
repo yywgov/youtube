@@ -88,8 +88,10 @@ public final class WatchPageFilter {
     }
 
     /** Rename ad keys in plain JSON, in \"escaped\" JSON and in \x22hex-escaped\x22 JS strings. */
-    static String strip(String s) {
-        for (String k : adKeys) {
+    static String strip(String s) { return strip(s, adKeys); }
+
+    static String strip(String s, String[] keys) {
+        for (String k : keys) {
             if (s.indexOf(k) < 0) continue;
             s = s.replace("\"" + k + "\"", "\"" + k + "_ytl\"")
                     .replace("\\\"" + k + "\\\"", "\\\"" + k + "_ytl\\\"")
@@ -104,7 +106,11 @@ public final class WatchPageFilter {
         boolean streaming = false;
         long t0 = System.currentTimeMillis();
         try {
-            c = (HttpURLConnection) new URL(com.google.android.youtube.pro.Logic.watchFetchUrl(url, playerParams)).openConnection();
+            String fetchUrl = com.google.android.youtube.pro.Logic.watchFetchUrl(url, playerParams);
+            // v1.38: asked with pp= -> the reply says muteOnStart; renamed with the ad keys
+            String[] keys = com.google.android.youtube.pro.Logic.watchRenameKeys(adKeys,
+                    playerParams != null && !playerParams.isEmpty() && fetchUrl.contains("pp=" + playerParams));
+            c = (HttpURLConnection) new URL(fetchUrl).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(8000);
             c.setReadTimeout(8000);   // was 15 s (246): on a bad network the WebView's own load starts sooner
@@ -166,7 +172,7 @@ public final class WatchPageFilter {
                 streaming = true;
                 lastResult = "ok(stream)";
                 return new WebResourceResponse("text/html", "utf-8", 200, "OK", headers,
-                        new com.google.android.youtube.pro.KeyRenameStream(raw, adKeys));
+                        new com.google.android.youtube.pro.KeyRenameStream(raw, keys));
             }
             // any other charset: read it whole and rename as text, as before
             byte[] body;
@@ -177,7 +183,7 @@ public final class WatchPageFilter {
                 while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
                 body = bos.toByteArray();
             }
-            String html = strip(new String(body, cs));
+            String html = strip(new String(body, cs), keys);
             lastResult = "ok";
             return new WebResourceResponse("text/html", "utf-8", 200, "OK", headers,
                     new ByteArrayInputStream(html.getBytes(Charset.forName("UTF-8"))));

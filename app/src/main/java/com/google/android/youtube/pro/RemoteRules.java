@@ -61,13 +61,17 @@ public final class RemoteRules {
         return s;
     }
 
-    /** Player params for the native watch-page fetch (v1.37): the rules' playerParams when valid, else built in. */
+    /**
+     * Player params for the native watch-page fetch: the rules' noAdParams when valid, else built in.
+     * v1.38 reads "noAdParams" only; "playerParams" is the 1.37.0 key, which the rules keep at "" because
+     * 1.37.0 does not remove YouTube's muted-start flag (sound lost mid-video).
+     */
     private static void applyPlayerParams(String body) {
         String p = Logic.NOAD_PARAMS;
         try {
             if (body != null && !body.isEmpty()) {
                 JSONObject o = new JSONObject(body);
-                if (o.has("playerParams") && Logic.validPlayerParams(o.optString("playerParams", null))) p = o.getString("playerParams");
+                if (o.has(Logic.NOAD_RULE_KEY) && Logic.validPlayerParams(o.optString(Logic.NOAD_RULE_KEY, null))) p = o.getString(Logic.NOAD_RULE_KEY);
             }
         } catch (Exception ignored) {}
         com.google.android.youtube.pro.webview.WatchPageFilter.playerParams = p;
@@ -225,6 +229,7 @@ public final class RemoteRules {
             }
             // optional player params (v1.37): short and URL-safe; "" turns the ad-free request off
             if (o.has("playerParams") && !Logic.validPlayerParams(o.optString("playerParams", null))) return "playerParams 不符";
+            if (o.has(Logic.NOAD_RULE_KEY) && !Logic.validPlayerParams(o.optString(Logic.NOAD_RULE_KEY, null))) return "noAdParams 不符";
             // optional sponsored-card labels for the page's text fallback (285)
             JSONArray t = o.optJSONArray("adText");
             if (t != null) {

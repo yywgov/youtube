@@ -32,6 +32,8 @@
     // v1.37: request side (ad-free player params) and the streamed ad-key rename for fetch
     noAdRequest: noAdRequest, playerParams: playerParams, reqStats: function () { return reqStats; },
     renameChunk: renameChunk, stripText: stripText, NOAD_PARAMS: NOAD_PARAMS,
+    // v1.38: muted-start flag removal for the videos asked for ad-free, and the sound guard
+    unmuteStart: unmuteStart, noteNoAd: noteNoAd, unmuteMain: unmuteMain, muteFix: function () { return muteFix; },
     observing: function () { return !!mo; }, observerRoot: function () { return moRoot; },
     segments: function () { return segments; },
     prefQuality: prefQuality, ruleMode: ruleMode, wantAutonav: wantAutonav, sameChannelLink: sameChannelLink,

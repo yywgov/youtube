@@ -69,6 +69,7 @@
     }
     preconnectStream(o.streamingData);
     if (vd && vd.videoId) noteAudioTracks(vd.videoId, o.streamingData);
+    try { unmuteStart(o); } catch (e) { report('unmute-start', e); }
     return o;
   }
   /* channel of each video (310): from videoDetails.channelId and the microformat's owner URL */
@@ -178,9 +179,33 @@
    * above stays as it was. Remote rules can replace the value or turn this off ("" = off). */
   var NOAD_PARAMS = 'eAFgAQ';
   function playerParams() {
-    return typeof remote.playerParams === 'string' ? remote.playerParams : NOAD_PARAMS;
+    return typeof remote.noAdParams === 'string' ? remote.noAdParams : NOAD_PARAMS;
   }
-  var reqStats = { set: 0 };
+  var reqStats = { set: 0, preview: 0, unmuteStart: 0 };
+  /* v1.38 – the sound: the ad-free value is the context YouTube uses for its muted feed previews, so
+   * the reply carries playerConfig.audioConfig.muteOnStart: true. The player then keeps itself
+   * "muted" inside; the element was unmuted once on 'playing' (below), but the player puts its muted
+   * state back on the element later (a format switch, the background quality, the next video) and
+   * the sound is gone in the middle of a video. The flag is removed from the replies of the videos
+   * whose request we changed (and from the page's own first player response, never a preview). */
+  var noAdIds = {}, noAdList = [];
+  function noteNoAd(id) {
+    if (typeof id !== 'string' || !id || noAdIds[id]) return;
+    noAdIds[id] = true; noAdList.push(id);
+    if (noAdList.length > 30) delete noAdIds[noAdList.shift()];
+  }
+  var firstPR = false;      // set while the page's own ytInitialPlayerResponse goes through prune
+  function unmuteStart(o) {
+    var ac = o.playerConfig && o.playerConfig.audioConfig;
+    if (!ac || typeof ac !== 'object' || !ac.muteOnStart) return false;
+    var id = o.videoDetails && o.videoDetails.videoId;
+    if (!firstPR && !(id && noAdIds[id])) return false;
+    delete ac.muteOnStart;
+    reqStats.unmuteStart++;
+    return true;
+  }
+  // YouTube's own feed previews ("YAHI…" params) stay as they are: muted, and not ours to change
+  function isPreviewParams(v) { return typeof v === 'string' && v.lastIndexOf('YAHI', 0) === 0; }
   /** The player request inside a body the page is about to send: /player is {context, videoId,
    * playbackContext, …}; get_watch is {context, playerRequest: {videoId, playbackContext, …}, watchNextRequest}. */
   function playerReqOf(o) {
@@ -192,7 +217,10 @@
     var pr = playerReqOf(o);
     if (!pr) return false;
     var p = playerParams();
-    if (!p || pr.params === p) return false;
+    if (!p) return false;
+    if (isPreviewParams(pr.params)) { reqStats.preview++; return false; }
+    noteNoAd(pr.videoId);
+    if (pr.params === p) return false;
     pr.params = p;
     reqStats.set++;
     return true;
@@ -215,7 +243,7 @@
     Object.defineProperty(window, 'ytInitialPlayerResponse', {
       configurable: true,
       get: function () { return _ipr; },
-      set: function (v) { try { _ipr = prune(v); } catch (e) { _ipr = v; report('ipr', e); } }
+      set: function (v) { firstPR = true; try { _ipr = prune(v); } catch (e) { _ipr = v; report('ipr', e); } finally { firstPR = false; } }
     });
     iprHooked = true;
   } catch (e) { report('ipr-hook', e); }

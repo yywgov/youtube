@@ -51,12 +51,15 @@ test('v1.37 request side: anything that is not a player request is serialised un
 });
 
 test('v1.37 request side: remote rules can replace the value or turn it off; bad values are ignored', async () => {
-  let r = await load({ remote: { schema: 1, version: 9, hide: [], playerParams: '' } });
+  // v1.38: the key is noAdParams; the 1.37.0 key playerParams (kept "" in the rules for 1.37.0) is ignored
+  let r = await load({ remote: { schema: 1, version: 9, hide: [], noAdParams: '' } });
   assert.equal(r.w.ytl._.playerParams(), '');
   assert.equal(JSON.parse(r.w.JSON.stringify(playerBody())).params, 'ygULQ2V2eFp2U0pM');
-  r = await load({ remote: { schema: 1, version: 9, hide: [], playerParams: 'eAFgAQ' } });
+  r = await load({ remote: { schema: 1, version: 9, hide: [], noAdParams: 'eAFgAQ' } });
   assert.equal(JSON.parse(r.w.JSON.stringify(playerBody())).params, 'eAFgAQ');
-  r = await load({ remote: { schema: 1, version: 9, hide: [], playerParams: 'bad value"}' } });
+  r = await load({ remote: { schema: 1, version: 9, hide: [], noAdParams: 'bad value"}' } });
+  assert.equal(r.w.ytl._.playerParams(), r.w.ytl._.NOAD_PARAMS);
+  r = await load({ remote: { schema: 1, version: 9, hide: [], playerParams: '' } });
   assert.equal(r.w.ytl._.playerParams(), r.w.ytl._.NOAD_PARAMS);
 });
 
@@ -131,7 +134,7 @@ test('v1.37 request side: the page script and the native watch-page fetch use th
     .match(/NOAD_PARAMS = "([^"]+)"/)[1];
   assert.equal(js, java);
   const wpf = fs.readFileSync(path.join(root, 'app/src/main/java/com/google/android/youtube/pro/webview/WatchPageFilter.java'), 'utf8');
-  assert.match(wpf, /Logic\.watchFetchUrl\(url, playerParams\)/);
+  assert.match(wpf, /Logic\.watchFetchUrl\(url, playerParams\)/);  // v1.38: also picks the rename keys
   const rr = fs.readFileSync(path.join(root, 'app/src/main/java/com/google/android/youtube/pro/RemoteRules.java'), 'utf8');
   assert.match(rr, /applyPlayerParams\(s\)/);
   assert.match(rr, /applyPlayerParams\(body\)/);

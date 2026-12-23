@@ -240,6 +240,25 @@ public final class Logic {
      */
     public static final String NOAD_PARAMS = "eAFgAQ";
 
+    /** Remote rules key for {@link #NOAD_PARAMS} from v1.38 on ("playerParams" stays "" for 1.37.0). */
+    public static final String NOAD_RULE_KEY = "noAdParams";
+
+    /**
+     * YouTube answers the ad-free params with playerConfig.audioConfig.muteOnStart: true (it is the
+     * context of its muted feed previews). The watch page fetched with pp= has that key renamed too
+     * (v1.38), next to the ad keys; a page fetched without pp= keeps its keys as they are.
+     */
+    public static final String MUTE_START_KEY = "muteOnStart";
+
+    /** Keys the native watch-page fetch renames: the ad keys, plus muteOnStart when it asked with pp=. */
+    public static String[] watchRenameKeys(String[] adKeys, boolean askedNoAd) {
+        if (!askedNoAd) return adKeys;
+        for (String k : adKeys) if (MUTE_START_KEY.equals(k)) return adKeys;
+        String[] r = java.util.Arrays.copyOf(adKeys, adKeys.length + 1);
+        r[adKeys.length] = MUTE_START_KEY;
+        return r;
+    }
+
     /** A remote playerParams value is acceptable: short, URL- and JSON-safe ("" allowed = off). */
     public static boolean validPlayerParams(String p) {
         return p != null && p.matches("[A-Za-z0-9_-]{0,40}");

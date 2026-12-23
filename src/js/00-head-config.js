@@ -131,7 +131,9 @@
       if (ch.length >= 2) r.chips = ch;
     }
     // player request params (v1.37): replaces the built-in ad-free value; "" turns the request side off
-    if (typeof rr.playerParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.playerParams)) r.playerParams = rr.playerParams;
+    // v1.38: read from "noAdParams" only. "playerParams" is what 1.37.0 reads, and the rules keep it ""
+    // so that 1.37.0 (which never strips muteOnStart) stays off; this version must not follow it
+    if (typeof rr.noAdParams === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(rr.noAdParams)) r.noAdParams = rr.noAdParams;
     // extra words for the text matchers (382): plain words only, appended, never replacing
     if (rr.text && typeof rr.text === 'object') {
       r.text = {};
